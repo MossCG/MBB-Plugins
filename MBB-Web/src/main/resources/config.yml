@@ -1,0 +1,22 @@
+#MBB-Web 插件配置
+
+#是否启用 Web 控制台
+enable: true
+#监听地址；默认只允许本机访问，远程访问请放在 HTTPS 反向代理后
+bindHost: "127.0.0.1"
+#监听端口
+port: 18766
+#访问口令；留空或少于 24 个字符时自动生成并写回本文件
+accessToken: ""
+#登录会话有效小时数
+sessionHours: 12
+#HTTP 工作线程数
+workerThreads: 4
+#单个请求体最大字节数
+maxBodyBytes: 65536
+#同一来源在统计窗口内允许的登录失败次数
+maxLoginFailures: 8
+#登录失败统计窗口秒数
+loginWindowSecond: 300
+#通过 HTTPS 反向代理访问时改为 true，使登录 Cookie 只经 HTTPS 发送
+secureCookie: false

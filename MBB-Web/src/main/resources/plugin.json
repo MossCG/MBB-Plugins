@@ -1,0 +1,13 @@
+{
+  "name": "MBB-Web",
+  "version": "V0.1.0.0.1543",
+  "apiVersion": "0.3",
+  "main": "org.moboxlab.mbb.web.WebPlugin",
+  "author": "MoBoxLab",
+  "description": "MoBoxBot 单实例 Web 运维控制台：运行状态、事件计数、插件管理和命令清单",
+  "website": "",
+  "depend": [],
+  "softDepend": [],
+  "loadBefore": [],
+  "provides": ["web"]
+}
