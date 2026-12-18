@@ -9,6 +9,7 @@ QQ 扩展动作服务。它把 NapCat/OneBot 的常用 QQ 能力封装成稳定�
 |---|---|---|
 | 只读 | `group_info` | 当前群名称、人数、最大人数 |
 | 只读 | `member_info` | 当前群指定成员的名片、角色和入群信息 |
+| 只读 | `export_members` | 导出当前群成员 QQ 为 UTF-8 txt 并保存到插件 `exports` 目录；由 `/qq members` 调用，不开放为角色工具 |
 | 只读 | `group_history` | 读取服务器群历史消息，补足本地数据库之外的上下文 |
 | 只读 | `message_detail` | 按消息 ID 查看原文和发送者 |
 | 只读 | `group_notices` | 读取当前群公告 |
@@ -49,6 +50,7 @@ QQ 扩展动作服务。它把 NapCat/OneBot 的常用 QQ 能力封装成稳定�
 - Qzone 发布、删除和查看本地记录仅 owner 可用。
 - `qzone_count` 只读统计本机记录中指定时间后的发布数量，不执行发布，也不应用任何随机刻上限。
 - 每个动作写入 `plugin_mbb_qq_audit`，记录群号、操作者、目标、结果和摘要，不保存图片/语音 base64。
+- 群成员导出只写入 QQ 号，按数字升序去重，一行一个；审计只记录导出条数，不保存号码内容，txt 文件持久保存在插件数据目录。
 - Qzone 发布记录写入 `plugin_mbb_qq_qzone_post`，保存 `tid`、正文、图片描述、权限和发布时间。
 
 ## 命令
@@ -57,6 +59,7 @@ QQ 扩展动作服务。它把 NapCat/OneBot 的常用 QQ 能力封装成稳定�
 |---|---|---|
 | `/qq status` | `BOT_ADMIN` | 查看各能力开关和审计保留时间 |
 | `/qq audit [条数]` | `BOT_ADMIN` | 查看当前群最近 QQ 操作审计 |
+| `/qq members` | `BOT_ADMIN` | 导出当前群成员 QQ 号列表，在插件 `exports` 目录生成一行一个的 txt 并返回本地路径 |
 | `/qq qzone [条数]` | `OWNER` | 查看机器人本机记录的 Qzone 发布 |
 | `/qq reload` | `BOT_ADMIN` | 重载 MBB-QQ 配置 |
 

@@ -41,12 +41,13 @@ public class QQCommand extends BotCommand {
 
     @Override
     public String description() {
-        return "查看 QQ 扩展动作与审计";
+        return "查看 QQ 扩展动作、审计并导出群成员";
     }
 
     @Override
     public List<String> usage() {
-        return Arrays.asList("/qq status","/qq audit [条数]","/qq qzone [条数]","/qq reload");
+        return Arrays.asList("/qq status","/qq audit [条数]","/qq members",
+                "/qq qzone [条数]","/qq reload");
     }
 
     @Override
@@ -63,6 +64,19 @@ public class QQCommand extends BotCommand {
             params.put("groupID",sender.getGroupID());
             params.put("limit",limit);
             sender.sendMessage(formatAudit(service.call("audit",params)));
+            return true;
+        }
+        if ("members".equals(action)) {
+            if (!sender.isGroup() || sender.getGroupID() <= 0) {
+                sender.sendMessage("该命令只能在群聊中使用。");
+                return true;
+            }
+            JSONObject params = new JSONObject(true);
+            params.put("groupID",sender.getGroupID());
+            params.put("operatorID",sender.getUserID());
+            JSONObject result = service.call("export_members",params);
+            sender.sendMessage(result == null ? "导出群成员列表失败。"
+                    : result.getString("message"));
             return true;
         }
         if ("qzone".equals(action)) {

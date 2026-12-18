@@ -8,6 +8,9 @@ import org.moboxlab.moboxbot.API.OneBot.OneBotClient;
 import org.moboxlab.moboxbot.API.Plugin;
 import org.moboxlab.moboxbot.API.PluginService;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -16,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -98,6 +102,7 @@ public class QQService implements PluginService {
         try {
             if ("group_info".equalsIgnoreCase(name)) return groupInfo(input);
             if ("member_info".equalsIgnoreCase(name)) return memberInfo(input);
+            if ("export_members".equalsIgnoreCase(name)) return exportMembers(input);
             if ("group_history".equalsIgnoreCase(name)) return groupHistory(input);
             if ("message_detail".equalsIgnoreCase(name)) return messageDetail(input);
             if ("group_notices".equalsIgnoreCase(name)) return groupNotices(input);
@@ -151,6 +156,85 @@ public class QQService implements PluginService {
         params.put("user_id",String.valueOf(userID));
         params.put("no_cache",false);
         return action("member_info","get_group_member_info",params,input,groupID,userID,"读取群成员信息");
+    }
+
+    private JSONObject exportMembers(JSONObject input) {
+        if (!config.readToolsEnable) return error("QQ 只读工具未启用");
+        long groupID = positive(input,"groupID");
+        long operatorID = positive(input,"operatorID");
+        if (groupID <= 0) return error("缺少群号");
+
+        JSONObject params = new JSONObject(true);
+        params.put("group_id",String.valueOf(groupID));
+        params.put("no_cache",true);
+        JSONObject raw = client().callAction("get_group_member_list",params);
+        if (!success(raw)) {
+            audit("export_members",groupID,operatorID,0,"导出群成员 QQ 列表失败",false);
+            return error("读取群成员列表失败："+failureMessage(raw));
+        }
+        List<Long> ids = parseMemberIDs(memberRows(raw.get("data")));
+        if (ids.isEmpty()) {
+            audit("export_members",groupID,operatorID,0,"群成员列表为空",false);
+            return error("群成员列表为空，未生成文件");
+        }
+
+        File directory = new File(plugin.getDataFolder(),"exports");
+        if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory()) {
+            audit("export_members",groupID,operatorID,0,"创建导出目录失败",false);
+            return error("创建导出目录失败");
+        }
+        String fileName = "group-"+groupID+"-members-"
+                +new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.CHINA)
+                .format(new Date())+".txt";
+        File file = new File(directory,fileName);
+        try {
+            Files.write(file.toPath(),memberListText(ids).getBytes(StandardCharsets.UTF_8));
+            audit("export_members",groupID,operatorID,0,
+                    "导出群成员 QQ 列表 "+ids.size()+" 条",true);
+            JSONObject result = ok("群成员 QQ 列表已保存，共 "+ids.size()+" 个\n"
+                    +file.getAbsolutePath());
+            result.put("count",ids.size());
+            result.put("file",fileName);
+            result.put("path",file.getAbsolutePath());
+            return result;
+        } catch (Exception e) {
+            audit("export_members",groupID,operatorID,0,"导出群成员 QQ 列表异常",false);
+            return error("导出群成员列表失败："+safe(e.getMessage()));
+        }
+    }
+
+    static List<Long> parseMemberIDs(JSONArray rows) {
+        TreeSet<Long> ids = new TreeSet<>();
+        if (rows != null) {
+            for (Object object : rows) {
+                if (!(object instanceof JSONObject)) continue;
+                JSONObject row = (JSONObject)object;
+                long userID = row.getLongValue("user_id");
+                if (userID <= 0) userID = row.getLongValue("userId");
+                if (userID > 0) ids.add(userID);
+            }
+        }
+        return new ArrayList<>(ids);
+    }
+
+    static String memberListText(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return "";
+        StringBuilder builder = new StringBuilder();
+        for (Long id : ids) {
+            if (id != null && id > 0) builder.append(id).append('\n');
+        }
+        return builder.toString();
+    }
+
+    private JSONArray memberRows(Object data) {
+        if (data instanceof JSONArray) return (JSONArray)data;
+        if (data instanceof JSONObject) {
+            JSONObject object = (JSONObject)data;
+            JSONArray rows = object.getJSONArray("members");
+            if (rows == null) rows = object.getJSONArray("list");
+            if (rows != null) return rows;
+        }
+        return new JSONArray();
     }
 
     private JSONObject groupHistory(JSONObject input) {
