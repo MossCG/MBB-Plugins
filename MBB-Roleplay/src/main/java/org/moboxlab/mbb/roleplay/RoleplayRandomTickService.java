@@ -88,11 +88,15 @@ public class RoleplayRandomTickService {
                 + "`lastProactiveTime` INTEGER NOT NULL DEFAULT 0,"
                 + "`unansweredCount` INTEGER NOT NULL DEFAULT 0,"
                 + "`noSendCount` INTEGER NOT NULL DEFAULT 0,"
+                + "`lastUserEventID` INTEGER NOT NULL DEFAULT 0,"
+                + "`lastFollowUpEventID` INTEGER NOT NULL DEFAULT 0,"
                 + "`lastResult` TEXT NOT NULL DEFAULT '',"
                 + "`lastReason` TEXT NOT NULL DEFAULT '',"
                 + "`updateTime` INTEGER NOT NULL DEFAULT 0,"
                 + "UNIQUE(`profile`,`userID`)"
                 + ")");
+        ensureColumn("lastUserEventID","INTEGER NOT NULL DEFAULT 0");
+        ensureColumn("lastFollowUpEventID","INTEGER NOT NULL DEFAULT 0");
         cleanup();
     }
 
@@ -178,19 +182,22 @@ public class RoleplayRandomTickService {
     private JSONObject syncPrivateFollowUpState(long userID,long now) {
         JSONObject latestUser = latestPrivateMessage(userID,true);
         if (latestUser == null || latestUser.getLongValue("messageTime") <= 0) return null;
+        long userEventID = latestUser.getLongValue("ID");
+        if (userEventID <= 0) return null;
         JSONObject latestMessage = latestPrivateMessage(userID,false);
         boolean latestFromBot = latestMessage != null && latestMessage.getIntValue("isBot") == 1;
+        JSONObject state = storage().queryOne(
+                "SELECT * FROM `"+PRIVATE_STATE_TABLE+"` WHERE `profile`=? AND `userID`=?",
+                service.getRoleName(),userID);
         if (RoleplayPrivateChatDebounce.conversationEnded(
                 latestUser.getString("content"),
                 latestMessage == null ? "" : latestMessage.getString("content"),
                 latestFromBot)) {
-            markPrivateFollowUpEnded(userID,now);
+            markPrivateFollowUpEnded(userID,userEventID,latestUser.getLongValue("messageTime"),
+                    state,now);
             return null;
         }
         long latest = latestUser.getLongValue("messageTime");
-        JSONObject state = storage().queryOne(
-                "SELECT * FROM `"+PRIVATE_STATE_TABLE+"` WHERE `profile`=? AND `userID`=?",
-                service.getRoleName(),userID);
         long freshMillis = Math.max(1,config.randomTickPrivateFollowUpFreshMinute) * 60000L;
         if (state == null) {
             if (now - latest > freshMillis) return null;
@@ -198,26 +205,38 @@ public class RoleplayRandomTickService {
                     + Math.max(1,config.randomTickPrivateFollowUpInitialMinute) * 60000L);
             storage().insert("INSERT OR IGNORE INTO `"+PRIVATE_STATE_TABLE+"` "
                             + "(`profile`,`userID`,`nextDue`,`lastUserActivityTime`,`lastProactiveTime`,"
-                            + "`unansweredCount`,`noSendCount`,`lastResult`,`lastReason`,`updateTime`) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    service.getRoleName(),userID,due,latest,0L,0,0,"","",now);
+                            + "`unansweredCount`,`noSendCount`,`lastUserEventID`,`lastFollowUpEventID`,"
+                            + "`lastResult`,`lastReason`,`updateTime`) "
+                            + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    service.getRoleName(),userID,due,latest,0L,0,0,userEventID,0L,"","",now);
             state = storage().queryOne("SELECT * FROM `"+PRIVATE_STATE_TABLE+"` "
                     + "WHERE `profile`=? AND `userID`=?",service.getRoleName(),userID);
         }
         if (state == null) return null;
         long lastUser = state.getLongValue("lastUserActivityTime");
-        if (latest > lastUser) {
+        if (userEventID != state.getLongValue("lastUserEventID")) {
             long due = Math.max(now,latest
                     + Math.max(1,config.randomTickPrivateFollowUpInitialMinute) * 60000L);
             storage().update("UPDATE `"+PRIVATE_STATE_TABLE+"` SET "
-                            + "`nextDue`=?,`lastUserActivityTime`=?,`unansweredCount`=0,"
+                            + "`nextDue`=?,`lastUserActivityTime`=?,`lastUserEventID`=?,"
+                            + "`lastFollowUpEventID`=0,`unansweredCount`=0,"
                             + "`noSendCount`=0,`lastResult`='reset',`lastReason`='用户有新互动',"
                             + "`updateTime`=? WHERE `profile`=? AND `userID`=?",
-                    due,latest,now,service.getRoleName(),userID);
+                    due,latest,userEventID,now,service.getRoleName(),userID);
             state.put("nextDue",due);
             state.put("lastUserActivityTime",latest);
+            state.put("lastUserEventID",userEventID);
+            state.put("lastFollowUpEventID",0L);
             state.put("unansweredCount",0);
             state.put("noSendCount",0);
+        } else if (userEventID == state.getLongValue("lastFollowUpEventID")) {
+            if (state.getLongValue("nextDue") > 0) {
+                storage().update("UPDATE `"+PRIVATE_STATE_TABLE+"` SET `nextDue`=0,"
+                                + "`updateTime`=? WHERE `profile`=? AND `userID`=?",
+                        now,service.getRoleName(),userID);
+                state.put("nextDue",0L);
+            }
+            return null;
         } else if (now - lastUser > freshMillis) {
             storage().update("UPDATE `"+PRIVATE_STATE_TABLE+"` SET `nextDue`=0,"
                             + "`lastResult`='expired',`lastReason`='最近私聊已过新鲜窗口',"
@@ -230,56 +249,67 @@ public class RoleplayRandomTickService {
 
     private JSONObject latestPrivateMessage(long userID,boolean userOnly) {
         return storage().queryOne(
-                "SELECT `content`,`messageTime`,`isBot` FROM `"+RoleplayPrivateChatService.TABLE
+                "SELECT `ID`,`content`,`messageTime`,`isBot` FROM `"+RoleplayPrivateChatService.TABLE
                         +"` WHERE `userID`=?"+(userOnly ? " AND `isBot`=0" : "")
                         +" ORDER BY `messageTime` DESC,`ID` DESC LIMIT 1",
                 userID);
     }
 
-    private void markPrivateFollowUpEnded(long userID,long now) {
-        int changed = storage().update("UPDATE `"+PRIVATE_STATE_TABLE+"` SET `nextDue`=0,"
-                        + "`lastResult`='ended',`lastReason`='最近对话已经收尾',`updateTime`=? "
-                        + "WHERE `profile`=? AND `userID`=?",
-                now,service.getRoleName(),userID);
-        if (changed > 0) {
-            plugin.getLogger().sendInfo("[随机刻] 用户"+userID
-                    +" 最近私聊已经收尾，取消后续主动追问");
+    private void markPrivateFollowUpEnded(long userID,long userEventID,long userTime,
+                                          JSONObject state,long now) {
+        if (state != null && !privateEndedNeedsWrite(
+                userEventID,state.getLongValue("lastUserEventID"),
+                state.getString("lastResult"),state.getLongValue("nextDue"))) {
+            return;
         }
+        if (state == null) {
+            storage().insert("INSERT OR IGNORE INTO `"+PRIVATE_STATE_TABLE+"` "
+                            + "(`profile`,`userID`,`nextDue`,`lastUserActivityTime`,`lastProactiveTime`,"
+                            + "`unansweredCount`,`noSendCount`,`lastUserEventID`,`lastFollowUpEventID`,"
+                            + "`lastResult`,`lastReason`,`updateTime`) "
+                            + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    service.getRoleName(),userID,0L,userTime,0L,0,0,userEventID,userEventID,
+                    "ended","最近对话已经收尾",now);
+        } else {
+            storage().update("UPDATE `"+PRIVATE_STATE_TABLE+"` SET `nextDue`=0,"
+                            + "`lastUserActivityTime`=?,`lastUserEventID`=?,"
+                            + "`lastFollowUpEventID`=?,`lastResult`='ended',"
+                            + "`lastReason`='最近对话已经收尾',`updateTime`=? "
+                            + "WHERE `profile`=? AND `userID`=?",
+                    userTime,userEventID,userEventID,now,service.getRoleName(),userID);
+        }
+        plugin.getLogger().sendInfo("[随机刻] 用户"+userID
+                +" 最近私聊已经收尾，本事件不再主动追问");
     }
 
     private void runPrivateFollowUp(long userID,long scheduledAt) {
         try {
             long now = System.currentTimeMillis();
             JSONObject state = syncPrivateFollowUpState(userID,now);
-            if (state == null || state.getLongValue("nextDue") > now) return;
+            if (state == null) return;
+            long userEventID = state.getLongValue("lastUserEventID");
+            if (!privateFollowUpDue(now,state.getLongValue("nextDue"),userEventID,
+                    state.getLongValue("lastFollowUpEventID"))) return;
             String reason = "最近私聊后的主动追问";
             String content = clean(service.privateChatService().generateProactive(userID,reason));
             if (content.isEmpty() || "<SKIP>".equalsIgnoreCase(content)) {
-                int noSend = state.getIntValue("noSendCount") + 1;
-                long delay = privateBackoffMillis(noSend,
-                        config.randomTickPrivateFollowUpInitialMinute,
-                        config.randomTickPrivateFollowUpMaxMinute);
                 updatePrivateState(userID,state.getLongValue("lastProactiveTime"),
-                        state.getIntValue("unansweredCount"),noSend,
-                        "skipped","模型判断这次不必主动发",now+delay,now);
+                        state.getIntValue("unansweredCount"),state.getIntValue("noSendCount") + 1,
+                        userEventID,"skipped","模型判断这次不必主动发",0L,now);
                 return;
             }
             boolean sent = service.privateChatService().sendProactive(userID,content,reason);
             if (!sent) {
-                long delay = Math.max(1,config.randomTickPrivateFollowUpInitialMinute) * 60000L;
                 updatePrivateState(userID,state.getLongValue("lastProactiveTime"),
                         state.getIntValue("unansweredCount"),state.getIntValue("noSendCount"),
-                        "failed","私聊主动追问发送失败",now+delay,now);
+                        userEventID,"failed","私聊主动追问发送失败",0L,now);
                 return;
             }
             int unanswered = state.getIntValue("unansweredCount");
-            long delay = privateBackoffMillis(unanswered,
-                    config.randomTickPrivateFollowUpInitialMinute,
-                    config.randomTickPrivateFollowUpMaxMinute);
-            updatePrivateState(userID,now,unanswered + 1,0,"sent",
-                    "私聊主动追问已发送",now+delay,now);
+            updatePrivateState(userID,now,unanswered + 1,0,userEventID,"sent",
+                    "私聊主动追问已发送",0L,now);
             plugin.getLogger().sendInfo("[随机刻] 私聊主动追问 用户"+userID
-                    +" 下次="+(delay / 60000L)+"分钟后 内容="+service.shortText(content,60));
+                    +" 本事件已追问，等待用户新消息 内容="+service.shortText(content,60));
         } catch (Exception e) {
             plugin.getLogger().sendWarn("[随机刻] 私聊主动追问异常："
                     +service.safe(e.getMessage()));
@@ -289,25 +319,26 @@ public class RoleplayRandomTickService {
     }
 
     private void updatePrivateState(long userID,long lastProactiveTime,
-                                    int unansweredCount,int noSendCount,String result,
+                                    int unansweredCount,int noSendCount,long followUpEventID,String result,
                                     String reason,long nextDue,long now) {
         storage().update("UPDATE `"+PRIVATE_STATE_TABLE+"` SET "
                         + "`nextDue`=?,`lastProactiveTime`=?,`unansweredCount`=?,"
-                        + "`noSendCount`=?,`lastResult`=?,`lastReason`=?,`updateTime`=? "
+                        + "`noSendCount`=?,`lastFollowUpEventID`=?,`lastResult`=?,"
+                        + "`lastReason`=?,`updateTime`=? "
                         + "WHERE `profile`=? AND `userID`=?",
-                nextDue,lastProactiveTime,unansweredCount,noSendCount,result,
+                nextDue,lastProactiveTime,unansweredCount,noSendCount,followUpEventID,result,
                 service.shortText(reason,300),now,service.getRoleName(),userID);
     }
 
-    static long privateBackoffMillis(int unansweredCount,int initialMinute,int maxMinute) {
-        long initial = Math.max(1,initialMinute) * 60000L;
-        long cap = Math.max(initial,Math.max(1,maxMinute) * 60000L);
-        int shift = Math.max(0,Math.min(20,unansweredCount));
-        long delay = initial;
-        for (int i = 0; i < shift && delay < cap; i++) {
-            delay = delay > cap / 2 ? cap : delay * 2;
-        }
-        return Math.min(cap,delay);
+    static boolean privateFollowUpDue(long now,long nextDue,long userEventID,
+                                      long lastFollowUpEventID) {
+        return userEventID > 0 && userEventID != lastFollowUpEventID
+                && nextDue > 0 && nextDue <= now;
+    }
+
+    static boolean privateEndedNeedsWrite(long userEventID,long lastUserEventID,
+                                          String lastResult,long nextDue) {
+        return userEventID != lastUserEventID || !"ended".equals(lastResult) || nextDue != 0;
     }
 
     private void runOnce() {
@@ -589,31 +620,31 @@ public class RoleplayRandomTickService {
         PluginService ai = plugin.getServer().getPluginManager().getService("MBB-AI");
         if (ai == null) return "";
         StringBuilder system = new StringBuilder();
-        system.append("你是").append(service.persona().name).append("。现在要根据随机刻写一句主动内容。")
-                .append("不要解释调度、记忆或系统。只输出要发送的正文。")
-                .append("如果没有自然内容，输出 <SKIP>。")
-                .append("角色设定只作背景，不要反复提职业、社团分工、作品进度、工具或长期项目。")
-                .append("不要输出 markdown、旁白、括号动作或链接。\n")
+        system.append("我是").append(service.persona().name).append("。现在我要根据随机刻写一句主动内容。")
+                .append("我不解释调度、记忆或系统，只输出要发送的正文。")
+                .append("如果没有自然内容，我只输出 <SKIP>。")
+                .append("我的角色设定只作背景，我不反复提职业、社团分工、作品进度、工具或长期项目。")
+                .append("我不输出 markdown、旁白、括号动作或链接。\n")
                 .append("当前时间：").append(service.currentTimeText()).append("\n")
                 .append("原因：").append(service.safe(reason)).append("\n")
-                .append("角色设定：\n").append(service.persona().coreText()).append("\n");
+                .append("我的角色设定：\n").append(service.persona().coreText()).append("\n");
         if (ACTION_GROUP_TOPIC.equals(action)) {
             system.append("\n【目标群资料】\n")
                     .append("群号：").append(targetID).append("\n")
                     .append("本群短期记忆：\n").append(service.groupShortSummary(targetID)).append("\n")
                     .append("本群近期消息：\n").append(service.contextService().recentContext(targetID))
-                    .append("\n只写一句能在该群自然发起的话题，最多 50 字。")
-                    .append("不要使用其他群的聊天内容、称呼、事件或关系。");
+                    .append("\n我只写一句能在该群自然发起的话题，最多 50 字。")
+                    .append("我不使用其他群的聊天内容、称呼、事件或关系。");
         } else if (ACTION_MORNING_GREETING.equals(action)) {
             system.append("\n【主动早安】\n")
                     .append("目标群：").append(targetID).append("\n")
                     .append("本群短期记忆：\n").append(service.groupShortSummary(targetID)).append("\n")
                     .append("本群近期消息：\n").append(service.contextService().recentContext(targetID)).append("\n")
-                    .append("只写一句自然早安，最多 35 字。")
-                    .append("可以简单问候，也可以最多提一个昨晚或近期的具体细节。")
-                    .append("不要每天催起床、提醒吃饭、安排任务或复述多个旧梗。")
-                    .append("不要写成客服祝福、励志文案或每日总结。")
-                    .append("使用本群自己的内容，不要引用其他群的聊天、称呼或事件。");
+                    .append("我只写一句自然早安，最多 35 字。")
+                    .append("我可以简单问候，也可以最多提一个昨晚或近期的具体细节。")
+                    .append("我不每天催起床、提醒吃饭、安排任务或复述多个旧梗。")
+                    .append("我不写成客服祝福、励志文案或每日总结。")
+                    .append("我只使用本群自己的内容，不引用其他群的聊天、称呼或事件。");
         } else {
             system.append("\n【Qzone 资料】\n")
                     .append("与 owner 的长期记忆：\n")
@@ -997,5 +1028,17 @@ public class RoleplayRandomTickService {
 
     private StorageService storage() {
         return plugin.getServer().getStorage();
+    }
+
+    private void ensureColumn(String column,String definition) {
+        List<JSONObject> columns = storage().query(
+                "PRAGMA table_info(`"+PRIVATE_STATE_TABLE+"`)");
+        if (columns != null) {
+            for (JSONObject item : columns) {
+                if (column.equalsIgnoreCase(service.safe(item.getString("name")))) return;
+            }
+        }
+        storage().update("ALTER TABLE `"+PRIVATE_STATE_TABLE+"` ADD COLUMN `"
+                +column+"` "+definition);
     }
 }

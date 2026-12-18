@@ -42,12 +42,11 @@ public class RoleplayReplyReviewService {
             boolean proactive = service.config().styleProactiveEnable
                     && decision != null && "ambient".equals(decision.addressed);
             String styleTrigger = RoleplayStyleDetector.reason(service.config(),reply,proactive);
-            boolean allowSentencePeriod = service.emotionService().allowSentencePeriod(groupID);
             String moodLabel = groupID <= 0 ? "私聊"
                     : service.emotionService().mood(groupID).label;
             JSONArray messages = new JSONArray();
             messages.add(service.message("system",
-                    reviewPrompt(maxLines,moodLabel,allowSentencePeriod)));
+                    reviewPrompt(maxLines,moodLabel)));
             JSONObject input = new JSONObject(true);
             input.put("message",service.safe(content));
             input.put("reply",service.safe(reply));
@@ -57,7 +56,6 @@ public class RoleplayReplyReviewService {
             input.put("singleLimit",service.config().replySegmentMaxChars);
             input.put("maxLines",Math.max(1,maxLines));
             input.put("mood",moodLabel);
-            input.put("allowSentencePeriod",allowSentencePeriod);
             input.put("closingMode",RoleplayPromptAssembler.isClosingMessage(content));
             messages.add(service.message("user",input.toJSONString()));
             JSONObject params = new JSONObject(true);
@@ -118,7 +116,7 @@ public class RoleplayReplyReviewService {
         }
     }
 
-    private String reviewPrompt(int maxLines,String moodLabel,boolean allowSentencePeriod) {
+    private String reviewPrompt(int maxLines,String moodLabel) {
         RoleplayPersona persona = service.persona();
         StringBuilder builder = new StringBuilder();
         builder.append("【任务】\n")
@@ -134,10 +132,8 @@ public class RoleplayReplyReviewService {
                 .append(" 字时，应压缩简写、换行或分成短句，最多保留 ")
                 .append(Math.max(1,maxLines)).append(" 行。\n")
                 .append("每行必须能作为独立 QQ 消息发送，不要使用编号、项目符号或 Markdown。\n")
-                .append("默认不要在句尾使用句号。需要断句时优先换行，把句尾或句中的“。”换成新的消息节拍。\n")
-                .append("只有心情烦躁、低落或闹别扭时才允许保留句号；当前心情：")
-                .append(moodLabel).append("，允许句号=")
-                .append(allowSentencePeriod ? "是" : "否").append("。\n")
+                .append("句号绝对不要保留，也不以心情例外放行；碰到句尾或句中的“。”就改成换行或新的消息节拍。\n")
+                .append("当前心情：").append(moodLabel).append("，只影响语气，不影响禁用句号。\n")
                 .append("如果有 speechRules，只检查命中的场景规则，不要额外补口癖或剧情内容。\n\n")
                 .append("【固定关系称呼】\n")
                 .append("botOwner 固定是角色的妈妈。“妈妈”不是不符合角色风格的词，不能仅因出现“妈妈”就判定异常或改写。\n")
@@ -147,7 +143,7 @@ public class RoleplayReplyReviewService {
                 .append("【改写约束】\n")
                 .append("只有确实需要改写时才填 rewrite；需要改写时 pass 设为 false。\n")
                 .append("改写必须保持原意、关键事实和角色语气，不要增加新事实。\n")
-                .append("可以删除重复、填充词、书面连接词和空泛铺陈，做不丢信息的压缩简写。\n")
+                .append("明显重复刷屏、书面连接词或空泛铺陈可以压缩；正常的附和要求、重复对方原话、半句、跑题和一点废话不要机械删掉。\n")
                 .append("不要为了显得活泼在句尾追加“哈哈、啊哈哈”等笑声；只有原文本身就是笑时才保留。\n")
                 .append("不要角色名前缀、括号动作、心理旁白、镜头描写或 Markdown。\n");
         return builder.toString();
@@ -157,6 +153,8 @@ public class RoleplayReplyReviewService {
         return "重点检查过度配合和过度完整：一条回复是否同时回收多个旧名词、旧梗或记忆细节；"
                 +"是否把普通闲聊变成任务确认、验货、拍照检查或下一步安排；"
                 +"是否为了显得俏皮而连续反问或重复上一句关键词。出现这些情况应降低 score 并改写。\n"
+                +"半句、附和式重复、跑题后再绕回来、一点废话、明确偏好或偏见、回答“不知道”“没看懂”、只回“嗯”“哦”都不应仅因这些被扣分。"
+                +"不要强求每条都推进话题、完整回答、保持中立或追求全面客观；像该角色的自然 QQ 聊天即可。\n"
                 +"如果原文缺词或指代不清，回复却自行补成具体名词，应判为脑补并改写为更保守的问法。\n"
                 +"如果 closingMode=true，回复必须只做简短收尾，不能新增任务、要求验证、追问或继续展开旧梗；"
                 +"必要时直接压成“晚安”“明天说”这类一句收尾。\n"

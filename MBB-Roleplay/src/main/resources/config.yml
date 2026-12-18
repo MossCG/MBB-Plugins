@@ -709,7 +709,7 @@ randomTickMorningMinMessages: 3
 randomTickPrivateFollowUpEnable: true
 #私聊主动追问初始间隔分钟
 randomTickPrivateFollowUpInitialMinute: 2
-#私聊未回应时指数退避的上限分钟，最大 1440
+#旧版同一事件指数退避上限；当前同一事件最多追问一次，本项仅保留配置兼容
 randomTickPrivateFollowUpMaxMinute: 120
 #最近私聊超过多少分钟后不再主动追问
 randomTickPrivateFollowUpFreshMinute: 720

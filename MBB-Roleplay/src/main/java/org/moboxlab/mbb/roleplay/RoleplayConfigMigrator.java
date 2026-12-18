@@ -414,7 +414,7 @@ public class RoleplayConfigMigrator {
             new ConfigEntry("randomTickMorningMinMessages","3","昨日至少多少条真人消息才算活跃群"),
             new ConfigEntry("randomTickPrivateFollowUpEnable","true","是否启用私聊主动追问通道"),
             new ConfigEntry("randomTickPrivateFollowUpInitialMinute","2","私聊主动追问初始间隔分钟"),
-            new ConfigEntry("randomTickPrivateFollowUpMaxMinute","120","私聊主动追问指数退避上限分钟"),
+            new ConfigEntry("randomTickPrivateFollowUpMaxMinute","120","旧版私聊主动追问指数退避上限，仅兼容保留"),
             new ConfigEntry("randomTickPrivateFollowUpFreshMinute","720","最近私聊超过多少分钟后不再主动追问"),
             new ConfigEntry("randomTickGroupWindowMinute","360","群主动话题统计窗口分钟数"),
             new ConfigEntry("randomTickGroupMaxActions","2","窗口内最多执行多少次群主动话题"),

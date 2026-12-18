@@ -53,5 +53,28 @@ public class RoleplayToolLoopSafetyTestMain {
         if (!reject.contains("工具调用协议")) {
             throw new AssertionError("复核改写包含工具协议时必须拒绝");
         }
+
+        RoleplayConfig pokeConfig = new RoleplayConfig();
+        pokeConfig.toolEnable = true;
+        pokeConfig.pokeBackEnable = true;
+        pokeConfig.pokeReplyMaxChars = 20;
+        String toolHint = RoleplayPokeService.pokeResponseHint(
+                pokeConfig,false,80,50.0,0,true);
+        if (!toolHint.contains("<SKIP>") || !toolHint.contains("poke-back")
+                || !toolHint.contains("end_turn") || !toolHint.contains("只回戳")) {
+            throw new AssertionError("工具模式戳一戳必须允许跳过和只回戳");
+        }
+        pokeConfig.toolEnable = false;
+        String actionHint = RoleplayPokeService.pokeResponseHint(
+                pokeConfig,false,80,50.0,0,true);
+        if (!actionHint.contains("\"actions\":[{\"type\":\"poke-back\"}]")
+                || !actionHint.contains("<SKIP>")) {
+            throw new AssertionError("普通动作模式必须允许 text 为 SKIP 的只回戳");
+        }
+        if (RoleplayPokeService.pokeBackAllowed(pokeConfig,true)
+                || !RoleplayPokeService.pokeResponseHint(pokeConfig,true,50,50.0,0,false)
+                .contains("完全跳过")) {
+            throw new AssertionError("连续戳一戳骚扰时应当可以完全跳过");
+        }
     }
 }

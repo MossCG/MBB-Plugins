@@ -196,13 +196,14 @@ randomTickReasoningEffort: "low"
 `randomTickMorningMaxGroups` 限制每个早晨最多向几个群发；每个群每天最多一次，
 每个随机刻只处理一个群，避免集中群发。发送失败会在窗口内重试，内容跳过后该群当天不再尝试。
 
-`randomTickPrivateFollowUpEnable` 默认 `true`。私聊主动追问按 owner 独立持久化，最近私聊后的
-初始机会为 2 分钟；用户有新消息会重置退避，未回应时按 2、4、8、16 分钟指数增长，
-到 `randomTickPrivateFollowUpMaxMinute`（默认 120 分钟）为止。模型可以返回 `<SKIP>`，
-此时不发送；连续无内容会使用单独的退避，避免每两分钟空转。超过
-`randomTickPrivateFollowUpFreshMinute` 没有新私聊后不再追问。
+`randomTickPrivateFollowUpEnable` 默认 `true`。私聊主动追问按 owner 和用户消息事件独立持久化，
+每条新消息在 `randomTickPrivateFollowUpInitialMinute`（默认 2 分钟）后获得一次追问机会。
+模型可以返回 `<SKIP>`，此时不发送；发送、跳过或发送失败都会消费该事件，同一事件不会重复追问，
+只有用户发来新的私聊消息才会开启下一次机会。超过 `randomTickPrivateFollowUpFreshMinute`
+没有新私聊后不再追问。`randomTickPrivateFollowUpMaxMinute` 仅保留旧配置兼容，不再用于同一事件的
+连续指数退避。
 如果最近一条用户消息或最近一条角色消息含晚安、睡了、去睡、关灯、不聊了、明天见、
-拜拜、再见等收尾语义，会立即取消该 owner 的后续主动追问；用户之后再发正常消息才会重新开启。
+拜拜、再见等收尾语义，会立即结束当前事件且只写入一次收尾状态；用户之后再发正常消息才会重新开启。
 
 随机刻 Qzone 不再做每日首条保底。白天、晚间和深夜分别使用
 `randomTickQzoneDayChance`、`randomTickQzoneEveningChance`、`randomTickQzoneNightChance`
@@ -418,7 +419,7 @@ quietReplyEnable: true
 普通群友改昵称或自称妈妈也不会被当成 owner；owner 不在场时被问到“你妈妈是谁”，角色应承认有妈妈，
 而不是否认这个设定。
 
-`pokeReplyMaxChars` 默认 `20`，只约束戳一戳回复。戳一戳不会走普通回复的多段拆分，只会发送一条短消息，超出长度时优先在句末或弱标点处截断。
+`pokeReplyMaxChars` 默认 `20`，只约束戳一戳回复文字。角色可以完全不回应、只回戳、只发一句文字，或边回戳边说话；只回戳和跳过不会发送正文。工具模式下只回戳可调用 `poke-back` 后直接 `end_turn`，普通动作模式可用 `<SKIP>` 搭配 `poke-back`。戳一戳文字不会走普通回复的多段拆分，最多发送一条短消息。
 
 `replyLinkFilterEnable` 默认 `true`。复核层会优先在改写阶段删除模型凭空生成的链接；最终发送前仍会本地过滤 `http(s)://`、`www.` 和常见裸域名，作为复核关闭、漏改或改写失败时的兜底。过滤只作用于角色文本回复，不影响图片、文件和其他技能消息。
 
@@ -438,7 +439,7 @@ quietReplyEnable: true
 
 `replyReviewEnable` 默认 `true`。角色回复在发送前会经过 `RoleplayReplyReviewService` 统一复核和风格后处理：检查角色口吻、AI 味、总结腔、说教和重复；删除模型凭空生成的链接；单句超过 `replySegmentMaxChars` 时做压缩简写、换行或分成短句。复核返回合法 `rewrite` 时会使用改写文本，不再要求必须先低于 `replyReviewMinScore`。单条回复和合批段落默认都最多使用 5 行；分别由 `replyBeatMaxSegments` 和 `replyMaxSegments` 控制。`replyReviewProfile` 留空时使用 `aiProfile`。
 
-默认句尾不使用句号。正常心情下，复核和发送兜底都会把“。”转换成换行节拍；只有当前群情绪为烦躁、低落或闹别扭时才允许保留句号。私聊没有群情绪上下文，默认同样不使用句号。
+任何心情下都不保留句号。复核和发送兜底都会把“。”转换成换行节拍；情绪只影响语气，不放宽标点规则。私聊同样不使用句号。
 
 `privateChatEnable` 控制私聊入口。准入规则是 owner 或机器人 QQ 好友，好友列表按
 `privateChatFriendCacheSecond` 缓存；查询失败时拒绝非 owner 私聊。`privateChatWhitelist`

@@ -49,10 +49,16 @@ public class RoleplayRandomTickServiceTestMain {
                 || config.randomTickPrivateFollowUpFreshMinute != 720) {
             throw new AssertionError("私聊主动追问默认配置不正确");
         }
-        if (RoleplayRandomTickService.privateBackoffMillis(0,2,120) != 2L * 60000L
-                || RoleplayRandomTickService.privateBackoffMillis(1,2,120) != 4L * 60000L
-                || RoleplayRandomTickService.privateBackoffMillis(10,2,120) != 120L * 60000L) {
-            throw new AssertionError("私聊主动追问指数退避不正确");
+        long now = 1000000L;
+        if (!RoleplayRandomTickService.privateFollowUpDue(now,now,42L,0L)
+                || RoleplayRandomTickService.privateFollowUpDue(now,now,42L,42L)
+                || RoleplayRandomTickService.privateFollowUpDue(now,now + 1L,43L,42L)) {
+            throw new AssertionError("同一私聊事件只能追问一次");
+        }
+        if (RoleplayRandomTickService.privateEndedNeedsWrite(42L,42L,"ended",0L)
+                || !RoleplayRandomTickService.privateEndedNeedsWrite(43L,42L,"ended",0L)
+                || !RoleplayRandomTickService.privateEndedNeedsWrite(42L,42L,"sent",1L)) {
+            throw new AssertionError("私聊收尾状态日志去重判断不正确");
         }
         if (Math.abs(RoleplayRandomTickService.qzoneChanceForHour(
                 12,18,23,7,0.20,0.80,0.03) - 0.20) > 0.0001

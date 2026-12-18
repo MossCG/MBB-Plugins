@@ -24,6 +24,12 @@ public class RoleplayConversationContextTestMain {
                 || !"user".equals(RoleplayConversationContextService.normalizeRole("unknown"))) {
             throw new AssertionError("上下文 role 归一化不正确");
         }
+        if (RoleplayConversationContextService.shouldIncludeStoredRole("system")
+                || !RoleplayConversationContextService.shouldIncludeStoredRole("user")
+                || !RoleplayConversationContextService.shouldIncludeStoredRole("assistant")
+                || !RoleplayConversationContextService.shouldIncludeStoredRole("tool")) {
+            throw new AssertionError("旧会话 system 提示词不得进入新请求");
+        }
         if (RoleplayConversationContextService.shouldCompact(749999,1000000,0.75)
                 || !RoleplayConversationContextService.shouldCompact(750000,1000000,0.75)) {
             throw new AssertionError("1M 窗口压缩阈值判断不正确");

@@ -120,19 +120,19 @@ public class RoleplayPersona {
      * 这两项各自作为独立资料，由预算分配器决定要不要注入
      */
     public String coreText() {
-        return "角色名："+name+"\n"
-                +"身份："+identity+"\n"
-                +(worldview.isEmpty() ? "" : "世界观："+worldview+"\n")
-                +(school.isEmpty() ? "" : "学园："+school+"\n")
-                +(club.isEmpty() ? "" : "社团："+club+"\n")
-                +"性格："+personality+"\n"
-                +"说话方式："+speechStyle+"\n"
-                +(aliases.isEmpty() ? "" : "称呼："+String.join("、",aliases)+"\n")
-                +(memes.isEmpty() ? "" : "了解的梗："+String.join("；",memes)+"\n")
-                +(relationships.isEmpty() ? "" : "关系："+String.join("；",relationships)+"\n")
-                +(terminology.isEmpty() ? "" : "专有名词："+String.join("；",terminology)+"\n")
-                +(storyMemory.isEmpty() ? "" : "剧情记忆："+String.join("；",storyMemory)+"\n")
-                +"行为规则："+behavior+"\n";
+        return "我的名字："+name+"\n"
+                +"我的身份："+identity+"\n"
+                +(worldview.isEmpty() ? "" : "我所处的世界："+worldview+"\n")
+                +(school.isEmpty() ? "" : "我的学园："+school+"\n")
+                +(club.isEmpty() ? "" : "我的社团："+club+"\n")
+                +"我的性格："+personality+"\n"
+                +"我的说话方式："+speechStyle+"\n"
+                +(aliases.isEmpty() ? "" : "别人对我的称呼："+String.join("、",aliases)+"\n")
+                +(memes.isEmpty() ? "" : "我知道的梗："+String.join("；",memes)+"\n")
+                +(relationships.isEmpty() ? "" : "我的人际关系："+String.join("；",relationships)+"\n")
+                +(terminology.isEmpty() ? "" : "我熟悉的专有名词："+String.join("；",terminology)+"\n")
+                +(storyMemory.isEmpty() ? "" : "我的剧情经历："+String.join("；",storyMemory)+"\n")
+                +"我的行为方式："+behavior+"\n";
     }
 
     public String speechRuleText(String messageText) {
@@ -142,7 +142,7 @@ public class RoleplayPersona {
         for (SpeechPattern pattern : speechPatterns) {
             if (pattern == null || pattern.style.trim().isEmpty()) continue;
             if (!pattern.keywords.isEmpty() && !matchesAny(text,pattern.keywords)) continue;
-            selected.add("- 当"+safe(pattern.when,"当前场景")+"时："+pattern.style.trim());
+            selected.add("- 当我遇到“"+safe(pattern.when,"当前场景")+"”时："+pattern.style.trim());
             if (selected.size() >= 2) break;
         }
         return selected.isEmpty() ? "" : "本轮命中的场景语气规则：\n"+String.join("\n",selected)+"\n";
@@ -150,7 +150,7 @@ public class RoleplayPersona {
 
     /** 角色自己的外貌 */
     public String appearanceText() {
-        return appearance.isEmpty() ? "" : "自己的外貌："+appearance+"\n";
+        return appearance.isEmpty() ? "" : "我的外貌："+appearance+"\n";
     }
 
     /** 生图用的标准 booru 角色 tag 与外貌锚点 */
@@ -165,7 +165,7 @@ public class RoleplayPersona {
 
     /** 学生名录，只有一句话印象，完整外貌由 studentDetailText 按需提供 */
     public String studentBriefText() {
-        return otherStudents.isEmpty() ? "" : "了解的学生："+String.join("；",otherStudents)+"\n";
+        return otherStudents.isEmpty() ? "" : "我认识的学生："+String.join("；",otherStudents)+"\n";
     }
 
     /**

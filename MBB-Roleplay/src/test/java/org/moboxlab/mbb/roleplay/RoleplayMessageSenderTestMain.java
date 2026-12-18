@@ -53,13 +53,13 @@ public class RoleplayMessageSenderTestMain {
 
     private static void assertPeriodRule() {
         String normalized = RoleplayMessageSender.normalizeSentencePeriods(
-                "这句先说完。下一句再接。",false);
+                "这句先说完。下一句再接。");
         if (!"这句先说完\n下一句再接".equals(normalized)) {
             throw new AssertionError("正常心情应删除句号并改为换行："+normalized);
         }
         String allowed = "这句先说完。下一句再接。";
-        if (!allowed.equals(RoleplayMessageSender.normalizeSentencePeriods(allowed,true))) {
-            throw new AssertionError("心情不好时应允许保留句号");
+        if (!"这句先说完\n下一句再接".equals(RoleplayMessageSender.normalizeSentencePeriods(allowed))) {
+            throw new AssertionError("任何心情下都不应保留句号");
         }
     }
 }

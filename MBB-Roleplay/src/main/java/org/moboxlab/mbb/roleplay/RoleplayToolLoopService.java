@@ -109,7 +109,7 @@ public class RoleplayToolLoopService {
         Set<String> exposedTools = new LinkedHashSet<>(registry.coreToolNames(service.config()));
         if (context != null && context.message != null
                 && context.message.contains("[戳一戳]")
-                && registry.get("poke-back") != null) {
+                && registry.isEnabled("poke-back",service.config())) {
             exposedTools.add("poke-back");
         }
         if (canSaveSticker(context) && registry.isEnabled("sticker_save",service.config())) {

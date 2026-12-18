@@ -331,7 +331,7 @@ public class RoleplaySkillRegistry {
 
         @Override
         public String description() {
-            return "被人戳一戳时戳回去";
+            return "被人戳一戳时戳回去；只想回戳而不发文字时，调用后可以直接结束本轮";
         }
 
         @Override
@@ -351,8 +351,9 @@ public class RoleplaySkillRegistry {
 
         @Override
         public String promptFragment(RoleplaySkillContext context) {
-            return "poke-back 表示戳回去。被人戳、想回敬对方，或正文里说出“戳回去”“回戳”“戳你”时，"
-                    +"必须同时输出 {\"type\":\"poke-back\"}，不能只在 text 里表达。";
+            return "poke-back 表示我回戳。被人戳、想回敬对方，或正文里说出“戳回去”“回戳”“戳你”时，"
+                    +"我必须在 actions 里输出 {\"type\":\"poke-back\"}，不能只在 text 里表达。"
+                    +"只想回戳时，可以 text 写 <SKIP> 并只保留这个动作；边回戳边说话时再填写正文。";
         }
 
         @Override

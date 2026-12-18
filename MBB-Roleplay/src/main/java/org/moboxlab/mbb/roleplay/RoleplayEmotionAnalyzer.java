@@ -115,7 +115,7 @@ public class RoleplayEmotionAnalyzer {
         builder.append("你是角色情绪分析器，只输出 JSON，不要解释。\n");
         builder.append("角色：").append(service.persona().name).append("\n");
         if (service.persona().personality != null && !service.persona().personality.isEmpty()) {
-            builder.append("性格：").append(service.persona().personality).append("\n");
+            builder.append("角色自述：").append(service.persona().personality).append("\n");
         }
         builder.append("当前群情绪：").append(mood.label)
                 .append("，心情").append(service.levelText(mood.valence))

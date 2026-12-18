@@ -287,7 +287,8 @@ public class RoleplayConversationContextService {
         long through = channel == null ? 0L : channel.getLongValue("compactedThroughID");
         JSONObject row = storage().queryOne(
                 "SELECT COUNT(*) AS `count` FROM `"+MESSAGE_TABLE+"` WHERE `profile`=? "
-                        +"AND `channelType`=? AND `channelID`=? AND `ID`>?",
+                        +"AND `channelType`=? AND `channelID`=? AND `ID`>? "
+                        +"AND LOWER(`role`)<>'system'",
                 service.getRoleName(),channelType,channelID,through);
         result.put("messageCount",row == null ? 0 : row.getIntValue("count"));
         result.put("contextToken",contextToken(channelType,channelID));
@@ -317,6 +318,7 @@ public class RoleplayConversationContextService {
                 service.getRoleName(),channelType,channelID,through);
         if (rows == null) return messages;
         for (JSONObject row : rows) {
+            if (!shouldIncludeStoredRole(row.getString("role"))) continue;
             JSONObject item = service.parseJson(row.getString("messageJson"));
             if (item == null) {
                 item = new JSONObject(true);
@@ -326,6 +328,11 @@ public class RoleplayConversationContextService {
             messages.add(item);
         }
         return messages;
+    }
+
+    static boolean shouldIncludeStoredRole(String role) {
+        String normalized = normalizeRole(role);
+        return "user".equals(normalized) || "assistant".equals(normalized) || "tool".equals(normalized);
     }
 
     public synchronized String contextToken(String channelType,long channelID) {
@@ -353,7 +360,8 @@ public class RoleplayConversationContextService {
         String summary = channel == null ? "" : service.safe(channel.getString("summary"));
         JSONObject row = storage().queryOne(
                 "SELECT SUM(LENGTH(`contentText`)) AS `chars` FROM `"+MESSAGE_TABLE+"` "
-                        +"WHERE `profile`=? AND `channelType`=? AND `channelID`=? AND `ID`>?",
+                        +"WHERE `profile`=? AND `channelType`=? AND `channelID`=? AND `ID`>? "
+                        +"AND LOWER(`role`)<>'system'",
                 service.getRoleName(),channelType,channelID,through);
         return summary.length() + (row == null ? 0L : row.getLongValue("chars"));
     }
@@ -571,7 +579,8 @@ public class RoleplayConversationContextService {
         long through = channel == null ? 0L : channel.getLongValue("compactedThroughID");
         List<JSONObject> rows = storage().query(
                 "SELECT `ID`,`role`,`contentText` FROM `"+MESSAGE_TABLE+"` WHERE `profile`=? "
-                        +"AND `channelType`=? AND `channelID`=? AND `ID`>? ORDER BY `ID` ASC",
+                        +"AND `channelType`=? AND `channelID`=? AND `ID`>? "
+                        +"AND LOWER(`role`)<>'system' ORDER BY `ID` ASC",
                 service.getRoleName(),channelType,channelID,through);
         if (rows == null || rows.size() < 4) return false;
         long keepChars = (long)(limit * current.conversationContextKeepPercent);

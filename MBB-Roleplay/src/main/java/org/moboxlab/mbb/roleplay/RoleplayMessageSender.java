@@ -47,12 +47,12 @@ public class RoleplayMessageSender {
     }
 
     public String normalizeSentencePeriods(long groupID,String text) {
-        return normalizeSentencePeriods(text,service.emotionService().allowSentencePeriod(groupID));
+        return normalizeSentencePeriods(text);
     }
 
-    static String normalizeSentencePeriods(String text,boolean allowPeriod) {
+    static String normalizeSentencePeriods(String text) {
         String value = text == null ? "" : text.replace("\r\n","\n").replace('\r','\n').trim();
-        if (value.isEmpty() || allowPeriod) return value;
+        if (value.isEmpty()) return value;
         return value.replace("。","\n")
                 .replaceAll("[ \\t]*\\n[ \\t]*","\n")
                 .replaceAll("\\n{2,}","\n")

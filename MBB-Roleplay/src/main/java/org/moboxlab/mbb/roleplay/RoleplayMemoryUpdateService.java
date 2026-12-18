@@ -155,10 +155,14 @@ public class RoleplayMemoryUpdateService {
     }
 
     private String memorySystemPrompt(long groupID,boolean retry) {
+        String identity = service.safe(service.persona().identity).trim();
+        while (identity.endsWith("。") || identity.endsWith(".") || identity.endsWith("！")
+                || identity.endsWith("!") || identity.endsWith("？") || identity.endsWith("?")) {
+            identity = identity.substring(0,identity.length() - 1).trim();
+        }
         return "你是角色扮演插件的记忆整理器。"
                 +"当前角色："+service.persona().name
-                +(service.persona().identity == null || service.persona().identity.trim().isEmpty()
-                ? "" : "（"+service.persona().identity.trim()+"）")+"。"
+                +(identity.isEmpty() ? "" : "。角色自述："+identity)+"。"
                 +"必须始终以"+service.persona().name+"的第一人称角色视角整理记忆，区分“角色自己做过/说过”、"
                 +"“别人对角色做过/说过”和“角色对别人的印象”，不要把群友视角当成角色自己的经历。"
                 +(retry ? "上一次输出无法解析。现在必须只输出一个合法 JSON 对象，"
