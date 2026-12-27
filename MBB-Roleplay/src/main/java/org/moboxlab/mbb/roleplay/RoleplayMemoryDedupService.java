@@ -137,9 +137,14 @@ public class RoleplayMemoryDedupService {
     }
 
     public Round begin(String channelType,long channelID) {
+        return begin(channelType,channelID,"");
+    }
+
+    public Round begin(String channelType,long channelID,String contextProfile) {
         if (channelID <= 0) return new Round(channelType,channelID,"inline",false);
         String roundKey = service.config().conversationAppendEnable
-                ? service.conversationContextService().contextToken(channelType,channelID)
+                ? service.conversationContextService().contextToken(
+                channelType,channelID,contextProfile)
                 : "inline";
         Round round = new Round(channelType,channelID,roundKey,
                 service.config().conversationAppendEnable);

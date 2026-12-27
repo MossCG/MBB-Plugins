@@ -90,6 +90,7 @@ public class RoleplaySchemaService {
                 + "`groupID` INTEGER NOT NULL DEFAULT 0 UNIQUE,"
                 + "`enabled` INTEGER NOT NULL DEFAULT 0,"
                 + "`contextToken` TEXT NOT NULL DEFAULT '',"
+                + "`replyProfile` TEXT NOT NULL DEFAULT '',"
                 + "`updateTime` INTEGER NOT NULL DEFAULT 0"
                 + ")");
         service.storage().update("CREATE TABLE IF NOT EXISTS `"+RoleplayService.CONTEXT_TABLE+"` ("
@@ -113,6 +114,7 @@ public class RoleplaySchemaService {
         service.storage().update("DELETE FROM `"+RoleplayService.TOPIC_TABLE+"` WHERE `updateTime`<?",
                 System.currentTimeMillis() - Math.max(1,service.config().topicFatigueKeepHours) * 3600000L);
         ensureColumn(RoleplayService.GROUP_TABLE,"contextToken","TEXT NOT NULL DEFAULT ''");
+        ensureColumn(RoleplayService.GROUP_TABLE,"replyProfile","TEXT NOT NULL DEFAULT ''");
         service.storage().update("CREATE INDEX IF NOT EXISTS `idx_plugin_mbb_roleplay_msg_group` ON `"+RoleplayService.MSG_TABLE+"` (`groupID`,`messageTime`)");
         service.storage().update("CREATE INDEX IF NOT EXISTS `idx_plugin_mbb_roleplay_memory_scope` "
                 + "ON `"+RoleplayService.MEMORY_TABLE+"` (`scopeType`,`memoryStatus`,`updateTime`)");

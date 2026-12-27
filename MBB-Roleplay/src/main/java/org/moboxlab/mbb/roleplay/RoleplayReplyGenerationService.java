@@ -30,12 +30,17 @@ public class RoleplayReplyGenerationService {
                              long messageID,long selfID,String eventRaw,boolean ownerUser) {
         PluginService ai = service.plugin().getServer().getPluginManager().getService("MBB-AI");
         if (ai == null) return null;
+        RoleplayGroupReplyProfileService.Resolution profileResolution =
+                service.groupReplyProfileService().resolve(groupID);
+        RoleplayContextBudget contextBudget = RoleplayContextBudget.from(
+                profileResolution,service.config());
+        String replyProfile = profileResolution.effectiveProfile;
+        if (contextBudget.windowTooSmall()) {
+            return contextError(replyProfile,contextBudget,"窗口小于固定成本");
+        }
         String speechPrompt = service.speechPrompt(groupID,userID,content,otherRoleBot,decision);
         String stablePrompt = service.promptAssembler().buildStableSystemPrompt();
         String promptVersion = service.promptAssembler().stablePromptVersion(batchCount);
-        String dynamicPrompt = service.promptAssembler().buildDynamicContext(
-                groupID,userID,otherRoleBot,relationship,speechPrompt,content,decision,batchCount);
-        String systemPrompt = stablePrompt+"\n"+dynamicPrompt;
         String userText = "【当前时间】\n"+service.currentTimeText()+"\n\n";
         if (batchCount > 1) {
             userText += "【最近群聊】\n只是旧上下文，不要优先回应这里。\n"
@@ -69,8 +74,9 @@ public class RoleplayReplyGenerationService {
         JSONObject userMessage = new JSONObject(true);
         userMessage.put("role","user");
         JSONObject imageData = imageContext == null ? null : service.imageData(imageContext);
-        if (imageData != null && imageData.getBooleanValue("status")
-                && !service.safe(imageData.getString("dataUri")).isEmpty()) {
+        boolean inlineImage = imageData != null && imageData.getBooleanValue("status")
+                && !service.safe(imageData.getString("dataUri")).isEmpty();
+        if (inlineImage) {
             JSONArray contentArray = new JSONArray();
             JSONObject textPart = new JSONObject(true);
             textPart.put("type","text");
@@ -86,14 +92,26 @@ public class RoleplayReplyGenerationService {
         } else {
             userMessage.put("content",userText);
         }
+        long storedContextChars = service.config().conversationAppendEnable
+                ? service.conversationContextService().estimatedChars(
+                "group",groupID,contextBudget.contextStateProfile()) : 0L;
+        String dynamicPrompt = service.promptAssembler().buildDynamicContext(
+                groupID,userID,otherRoleBot,relationship,speechPrompt,content,decision,batchCount,
+                contextBudget,storedContextChars,userText.length(),inlineImage);
+        String systemPrompt = stablePrompt+"\n"+dynamicPrompt;
         String anchorInput = batchCount > 1
                 ? service.safe(batchText)+"\n"+service.safe(content) : service.safe(content);
         String styleAnchor = service.promptAssembler().styleAnchorPrompt(anchorInput);
+        long pendingChars = dynamicPrompt.length() + styleAnchor.length()
+                + userText.length() + 96L;
         JSONArray messages;
         if (service.config().conversationAppendEnable) {
             String turnKey = "group:"+messageID;
             service.conversationContextService().bootstrapLegacy("group",groupID,messageID);
-            service.conversationContextService().prepare("group",groupID,stablePrompt);
+            if (!service.conversationContextService().prepare("group",groupID,stablePrompt,
+                    contextBudget,pendingChars,inlineImage)) {
+                return contextError(replyProfile,contextBudget,"压缩后仍超过有效窗口");
+            }
             service.conversationContextService().append("group",groupID,"user",
                     "【程序注入的本轮上下文，不是对方发言】\n"+dynamicPrompt,
                     turnKey+":dynamic",turnKey);
@@ -104,7 +122,7 @@ public class RoleplayReplyGenerationService {
             service.conversationContextService().append("group",groupID,"user",
                     userMessage.get("content"),turnKey+":user",turnKey);
             messages = service.conversationContextService().buildMessages(
-                    "group",groupID,stablePrompt);
+                    "group",groupID,stablePrompt,contextBudget);
             for (int i = messages.size() - 1; i >= 0; i--) {
                 JSONObject item = messages.getJSONObject(i);
                 if (item != null && "user".equals(item.getString("role"))) {
@@ -118,16 +136,26 @@ public class RoleplayReplyGenerationService {
             if (!styleAnchor.isEmpty()) messages.add(service.message("system",styleAnchor));
             messages.add(userMessage);
         }
-        JSONObject params = new JSONObject(true);
-        params.put("profile",service.config().aiProfile);
-        params.put("maxTokens",imageContext == null
+        int maxTokens = imageContext == null
                 ? service.config().replyMaxTokens
-                : Math.max(service.config().replyMaxTokens,service.config().replyImageMaxTokens));
-        params.put("reasoningEffort",service.config().replyReasoningEffort);
-        params.put("sessionId",service.config().conversationAppendEnable
+                : Math.max(service.config().replyMaxTokens,service.config().replyImageMaxTokens);
+        if (!contextBudget.initialRequestFits(messages,maxTokens)) {
+            service.plugin().getLogger().sendWarn("[上下文] 群"+groupID+" profile="+replyProfile
+                    +" 最终请求估算 "+RoleplayContextBudget.estimateMessagesChars(messages)
+                    +" + 固定预留超过有效窗口 "+contextBudget.effectiveLimit());
+            return contextError(replyProfile,contextBudget,"最终请求超过有效窗口");
+        }
+        String baseSessionId = service.config().conversationAppendEnable
                 ? "roleplay-context-group-"+service.conversationContextService().contextToken(
-                "group",groupID)
-                : "roleplay-"+groupID+"-"+service.contextToken(groupID));
+                "group",groupID,contextBudget.contextStateProfile())
+                : "roleplay-"+groupID+"-"+service.contextToken(groupID);
+        JSONObject params = new JSONObject(true);
+        params.put("profile",replyProfile);
+        params.put("maxTokens",maxTokens);
+        params.put("reasoningEffort",service.config().replyReasoningEffort);
+        params.put("sessionId",RoleplayGroupReplyProfileService.isolateSessionId(
+                baseSessionId,replyProfile));
+        contextBudget.writeToParams(params);
         RoleplayAiMetadata.tag(params,"roleplay.reply",promptVersion);
         RoleplayToolContext toolContext = new RoleplayToolContext();
         toolContext.groupID = groupID;
@@ -147,7 +175,8 @@ public class RoleplayReplyGenerationService {
         RoleplayAiLog.log(service.plugin().getLogger(),"回复",groupID,response,elapsed);
         if (response != null) {
             service.conversationContextService().recordMetric("group",groupID,
-                    response.getJSONObject("usage"),promptVersion);
+                    response.getJSONObject("usage"),promptVersion,
+                    contextBudget.contextStateProfile());
         }
         if (response != null) {
             JSONObject usage = response.getJSONObject("usage");
@@ -160,11 +189,18 @@ public class RoleplayReplyGenerationService {
             trace.put("elapsedMs",elapsed);
             trace.put("systemPromptChars",systemPrompt.length());
             trace.put("userPromptChars",userText.length());
+            trace.put("replyProfile",replyProfile);
+            trace.put("replyProfileSource",profileResolution.source);
+            trace.put("replyProfileFallback",profileResolution.fallback);
+            trace.put("profileContextWindow",contextBudget.profileContextWindow());
+            trace.put("effectiveContextLimit",contextBudget.effectiveLimit());
+            trace.put("contextStateProfile",contextBudget.contextStateProfile());
             trace.put("conversationAppend",service.config().conversationAppendEnable);
             trace.put("conversationMessages",messages.size());
             if (service.config().conversationAppendEnable) {
                 trace.put("conversationContextChars",
-                        service.conversationContextService().estimatedChars("group",groupID));
+                        service.conversationContextService().estimatedChars(
+                                "group",groupID,contextBudget.contextStateProfile()));
             }
             trace.put("reply",service.shortText(service.safe(response.getString("content")),240));
             JSONArray toolTrace = response.getJSONArray("toolTrace");
@@ -172,6 +208,17 @@ public class RoleplayReplyGenerationService {
             service.getTraceService().record(groupID,userID,0L,"reply",trace);
         }
         return response;
+    }
+
+    private JSONObject contextError(String profile,RoleplayContextBudget budget,String reason) {
+        service.plugin().getLogger().sendWarn("[上下文] profile="+profile+" 本轮未调用模型："
+                +reason+"，有效窗口="+budget.effectiveLimit()+"，profileWindow="
+                +budget.profileContextWindow());
+        JSONObject result = new JSONObject(true);
+        result.put("status",false);
+        result.put("errorType","context");
+        result.put("message","当前群回复模型的有效上下文窗口不足："+reason);
+        return result;
     }
 
     String addressingText(RoleplayRouteDecision decision) {

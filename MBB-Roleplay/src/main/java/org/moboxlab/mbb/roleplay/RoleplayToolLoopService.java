@@ -94,6 +94,7 @@ public class RoleplayToolLoopService {
     public JSONObject run(long groupID,RoleplayToolContext context,JSONArray messages,JSONObject params) {
         String token = begin(groupID);
         ActiveTurn active = activeTurns.get(groupID);
+        RoleplayContextBudget budget = RoleplayContextBudget.fromParams(service,params);
         int persistedBase = messages == null ? 0 : messages.size();
         try {
             service.toolTurnService().begin(token,context,
@@ -138,7 +139,7 @@ public class RoleplayToolLoopService {
                 }
                 if (System.currentTimeMillis() >= deadline) {
                     JSONObject recovered = recoverWithoutTools(groupID,token,messages,params,
-                            usage,toolTrace,overallDeadline,"工具执行阶段到时限");
+                            usage,toolTrace,overallDeadline,"工具执行阶段到时限",budget);
                     if (recovered != null) {
                         service.toolTurnService().finish(token,"finished");
                         finished = true;
@@ -169,6 +170,34 @@ public class RoleplayToolLoopService {
                     callParams.put("parallel_tool_calls",
                             service.config().toolParallelReadOnlyEnable);
                 }
+                int schemaChars = (int)Math.min(Integer.MAX_VALUE,
+                        RoleplayContextBudget.estimateToolsChars(callParams.getJSONArray("tools")));
+                RoleplayContextBudget.FitResult fit = RoleplayContextBudget.fitMessagesForRequest(
+                        messages,callParams.getJSONArray("tools"),budget,
+                        callParams.getIntValue("maxTokens"),false);
+                if (!fit.fits) {
+                    service.plugin().getLogger().sendWarn("[工具] 群"+groupID
+                            +" 上下文预算不足，退出工具循环并尝试无工具收尾：profile="
+                            +budget.profile()+" 估算="+fit.estimatedChars
+                            +" 可用="+fit.availableChars);
+                    JSONObject recovered = recoverWithoutTools(groupID,token,messages,params,usage,
+                            toolTrace,overallDeadline,"有效上下文窗口不足",budget);
+                    if (recovered != null) {
+                        service.toolTurnService().finish(token,"finished");
+                        finished = true;
+                        return recovered;
+                    }
+                    return finishResult(groupID,token,
+                            error("有效上下文窗口不足，工具循环无法继续"),toolTrace,false);
+                }
+                if (fit.removedToolPairs > 0) {
+                    service.plugin().getLogger().sendInfo("[工具] 群"+groupID
+                            +" 上下文预算裁剪旧工具对 "+fit.removedToolPairs
+                            +" 组，剩余估算 "+fit.estimatedChars+" 字符");
+                }
+                callParams.put("messages",fit.messages);
+                stepTrace.put("contextChars",fit.estimatedChars);
+                stepTrace.put("contextTrimmedPairs",fit.removedToolPairs);
                 long start = System.currentTimeMillis();
                 PluginService ai = service.plugin().getServer().getPluginManager().getService("MBB-AI");
                 if (ai == null) {
@@ -187,7 +216,7 @@ public class RoleplayToolLoopService {
                     }
                     if (response == null || !response.getBooleanValue("status")) {
                         JSONObject recovered = recoverWithoutTools(groupID,token,messages,params,
-                                usage,toolTrace,overallDeadline,"工具请求失败");
+                                usage,toolTrace,overallDeadline,"工具请求失败",budget);
                         if (recovered != null) {
                             service.toolTurnService().finish(token,"finished");
                             finished = true;
@@ -205,7 +234,7 @@ public class RoleplayToolLoopService {
                     service.plugin().getLogger().sendWarn("[工具] 群"+groupID
                             +" 模型把工具调用写进了正文，已阻止发送并改为无工具收尾");
                     JSONObject recovered = recoverWithoutTools(groupID,token,messages,params,
-                            usage,toolTrace,overallDeadline,"工具调用标签无法解析");
+                            usage,toolTrace,overallDeadline,"工具调用标签无法解析",budget);
                     if (recovered != null) {
                         service.toolTurnService().finish(token,"finished");
                         finished = true;
@@ -246,7 +275,7 @@ public class RoleplayToolLoopService {
                     JSONObject result = error("工具循环超过总时限，未得到最终回复");
                     result.put("usage",usage);
                     JSONObject recovered = recoverWithoutTools(groupID,token,messages,params,
-                            usage,toolTrace,overallDeadline,"工具步骤到时限");
+                            usage,toolTrace,overallDeadline,"工具步骤到时限",budget);
                     if (recovered != null) {
                         service.toolTurnService().finish(token,"finished");
                         finished = true;
@@ -263,7 +292,8 @@ public class RoleplayToolLoopService {
                         pendingTurnMessages(groupID,token,messages,persistedBase),params);
                 boolean endTurn = false;
                 int consumed = executeCalls(context,calls,exposedTools,schemaTools,perToolCalls,
-                        toolSearchCache,totalCalls,resultCharsUsed,deadline,active,messages,toolTrace);
+                        toolSearchCache,totalCalls,resultCharsUsed,deadline,active,messages,toolTrace,
+                        budget,callParams.getIntValue("maxTokens"),schemaChars);
                 totalCalls += countCalls(calls);
                 resultCharsUsed = consumed;
                 appendLiveMessages(groupID,token,messages,toolTrace);
@@ -293,7 +323,7 @@ public class RoleplayToolLoopService {
                 }
             }
             JSONObject recovered = recoverWithoutTools(groupID,token,messages,params,usage,
-                    toolTrace,overallDeadline,"工具循环达到最大轮数");
+                    toolTrace,overallDeadline,"工具循环达到最大轮数",budget);
             if (recovered != null) {
                 service.toolTurnService().finish(token,"finished");
                 finished = true;
@@ -317,7 +347,8 @@ public class RoleplayToolLoopService {
                              List<String> schemaTools,Map<String,Integer> perToolCalls,
                              Map<String,String> toolSearchCache,
                              int alreadyCalls,int charsUsed,
-                             long deadline,ActiveTurn active,JSONArray messages,JSONArray toolTrace) {
+                             long deadline,ActiveTurn active,JSONArray messages,JSONArray toolTrace,
+                             RoleplayContextBudget budget,int maxTokens,int schemaChars) {
         if (active != null) active.lastResults.clear();
         List<PreparedCall> prepared = new ArrayList<>();
         for (int i = 0; i < calls.size(); i++) {
@@ -424,7 +455,12 @@ public class RoleplayToolLoopService {
                 service.plugin().getLogger().sendWarn("[工具] 群"+context.groupID
                         +" 持久化结果失败："+service.safe(e.getMessage()));
             }
-            int remaining = Math.max(0,service.config().toolResultTotalMaxChars - consumed);
+            int configuredRemaining = Math.max(0,
+                    service.config().toolResultTotalMaxChars - consumed);
+            long windowRemaining = budget.remainingToolResultChars(
+                    messages,schemaChars,maxTokens);
+            int remaining = (int)Math.max(0L,Math.min(configuredRemaining,
+                    Math.min(Integer.MAX_VALUE,windowRemaining)));
             String content = buildToolContent(result,remaining);
             consumed += content.length();
             JSONObject trace = new JSONObject(true);
@@ -670,7 +706,7 @@ public class RoleplayToolLoopService {
 
     private JSONObject recoverWithoutTools(long groupID,String token,JSONArray messages,
                                            JSONObject params,JSONObject usage,JSONArray toolTrace,
-                                           long deadline,String reason) {
+                                           long deadline,String reason,RoleplayContextBudget budget) {
         PluginService ai = service.plugin().getServer().getPluginManager().getService("MBB-AI");
         if (ai == null) return null;
         JSONObject callParams = copy(params);
@@ -680,7 +716,20 @@ public class RoleplayToolLoopService {
         callParams.remove("parallel_tool_calls");
         for (int attempt = 0; attempt < 3; attempt++) {
             appendLiveMessages(groupID,token,messages,toolTrace);
-            callParams.put("messages",messages);
+            RoleplayContextBudget.FitResult fit = RoleplayContextBudget.fitMessagesForRequest(
+                    messages,null,budget,callParams.getIntValue("maxTokens"),true);
+            if (!fit.fits) {
+                service.plugin().getLogger().sendWarn("[工具] 群"+groupID
+                        +" 无工具收尾仍超过有效上下文窗口，profile="+budget.profile()
+                        +" 估算="+fit.estimatedChars+" 可用="+fit.availableChars);
+                return null;
+            }
+            if (fit.removedToolPairs > 0 || fit.truncatedToolMessages > 0) {
+                service.plugin().getLogger().sendInfo("[工具] 群"+groupID
+                        +" 无工具收尾按上下文预算裁剪：旧工具对="+fit.removedToolPairs
+                        +"，结果截断="+fit.truncatedToolMessages);
+            }
+            callParams.put("messages",fit.messages);
             callParams.put("timeoutSeconds",remainingSeconds(deadline));
             long start = System.currentTimeMillis();
             JSONObject response = callAi(ai,callParams,deadline,null);
@@ -790,6 +839,8 @@ public class RoleplayToolLoopService {
             return;
         }
         try {
+            RoleplayContextBudget budget = RoleplayContextBudget.fromParams(service,turn.params);
+            String stablePrompt = service.promptAssembler().buildStableSystemPrompt();
             JSONArray messages;
             if (service.config().conversationAppendEnable) {
                 if (turn.messages != null) {
@@ -805,8 +856,15 @@ public class RoleplayToolLoopService {
                         }
                     }
                 }
+                if (!service.conversationContextService().prepare("group",turn.context.groupID,
+                        stablePrompt,budget,0L,false)) {
+                    service.plugin().getLogger().sendWarn("[工具] 群"+turn.context.groupID
+                            +" 恢复工具回合时有效上下文窗口不足，保留原始回合并停止恢复");
+                    service.toolTurnService().finish(turn.token,"interrupted");
+                    return;
+                }
                 messages = service.conversationContextService().buildMessages("group",
-                        turn.context.groupID,service.promptAssembler().buildStableSystemPrompt());
+                        turn.context.groupID,stablePrompt,budget);
             } else {
                 messages = turn.messages == null ? new JSONArray() : turn.messages;
             }
@@ -841,12 +899,21 @@ public class RoleplayToolLoopService {
                 return;
             }
             JSONObject params = copy(turn.params);
-            params.put("messages",messages);
             params.put("timeoutSeconds",Math.max(15,Math.min(120,service.config().toolLoopMaxMillis / 1000)));
             params.put("retryCount",0);
             params.remove("tools");
             params.remove("tool_choice");
             params.remove("parallel_tool_calls");
+            RoleplayContextBudget.FitResult fit = RoleplayContextBudget.fitMessagesForRequest(
+                    messages,null,budget,params.getIntValue("maxTokens"),true);
+            if (!fit.fits) {
+                service.plugin().getLogger().sendWarn("[工具] 群"+turn.context.groupID
+                        +" 工具恢复仍超过落库 profile 的有效窗口：profile="+budget.profile()
+                        +" 估算="+fit.estimatedChars+" 可用="+fit.availableChars);
+                service.toolTurnService().finish(turn.token,"interrupted");
+                return;
+            }
+            params.put("messages",fit.messages);
             JSONObject response = callAi(ai,params,System.currentTimeMillis()
                     +Math.max(30000L,service.config().toolLoopMaxMillis),null);
             RoleplayAiLog.log(service.plugin().getLogger(),"工具恢复",turn.context.groupID,

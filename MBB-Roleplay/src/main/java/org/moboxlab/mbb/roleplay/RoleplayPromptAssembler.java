@@ -35,6 +35,15 @@ public class RoleplayPromptAssembler {
     public String buildDynamicContext(long groupID,long userID,boolean otherRoleBot,
                                       String relationship,String speechPrompt,String messageText,
                                       RoleplayRouteDecision decision,int batchCount) {
+        return buildDynamicContext(groupID,userID,otherRoleBot,relationship,speechPrompt,messageText,
+                decision,batchCount,null,0L,0L,false);
+    }
+
+    public String buildDynamicContext(long groupID,long userID,boolean otherRoleBot,
+                                      String relationship,String speechPrompt,String messageText,
+                                      RoleplayRouteDecision decision,int batchCount,
+                                      RoleplayContextBudget budget,long storedContextChars,
+                                      long currentMessageChars,boolean hasImage) {
         String recentReplies = service.contextService().recentRoleReplyText(groupID);
         String otherRoleReplies = service.contextService().recentOtherRoleReplyText(groupID);
         List<String> actionIds = service.config().toolEnable
@@ -44,9 +53,18 @@ public class RoleplayPromptAssembler {
         String stable = buildStableSystemPrompt()+outputFormatLead(batchCount);
         int dynamicBudget = service.config().contextHardLimitEnable
                 ? Math.max(2000,service.config().promptTotalChars - stable.length()) : -1;
-        String dynamicMaterials = assembleDynamicMaterials(groupID,userID,messageText,
-                recentReplies,otherRoleReplies,speechPrompt,decision,
-                dynamicBudget);
+        if (budget != null) {
+            long byWindow = budget.dynamicMaterialBudget(stable.length(),storedContextChars,
+                    currentMessageChars,hasImage);
+            if (service.config().contextHardLimitEnable) {
+                dynamicBudget = (int)Math.max(0L,Math.min(dynamicBudget,byWindow));
+            } else if (budget.shouldCapDynamicMaterials()) {
+                dynamicBudget = (int)Math.min(Integer.MAX_VALUE,Math.max(0L,byWindow));
+            }
+        }
+        String dynamicMaterials = dynamicBudget == 0 ? "" : assembleDynamicMaterials(
+                groupID,userID,messageText,recentReplies,otherRoleReplies,speechPrompt,decision,
+                dynamicBudget,budget == null ? "" : budget.contextStateProfile());
         RoleplaySkillContext skillContext = new RoleplaySkillContext();
         skillContext.groupID = groupID;
         skillContext.userID = userID;
@@ -349,12 +367,13 @@ public class RoleplayPromptAssembler {
     private String assembleDynamicMaterials(long groupID,long userID,String messageText,
                                             String recentReplies,String otherRoleReplies,
                                             String speechPrompt,
-                                            RoleplayRouteDecision decision,int totalBudget) {
+                                            RoleplayRouteDecision decision,int totalBudget,
+                                            String contextProfile) {
         RoleplayConfig config = service.config();
         List<String> requested = decision == null ? new ArrayList<>() : decision.materials;
         String memoryQuery = memoryQuery(messageText,decision);
         RoleplayMemoryDedupService.Round memoryDedup =
-                service.memoryDedupService().begin("group",groupID);
+                service.memoryDedupService().begin("group",groupID,contextProfile);
         List<RoleplayMaterial> materials = new ArrayList<>();
         materials.add(new RoleplayMaterial("friend.memory",true,92,
                 config.friendMemoryInjectMaxChars,

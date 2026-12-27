@@ -106,6 +106,7 @@ public class RoleplayService {
     private final RoleplayPacingService pacingService;
     private final RoleplaySafetyService safetyService;
     private final RoleplayGroupStatusService groupStatusService;
+    private final RoleplayGroupReplyProfileService groupReplyProfileService;
     private final RoleplayMessagePreprocessor messagePreprocessor;
     private final RoleplaySchemaService schemaService;
     private final RoleplayExecutorService executorService;
@@ -347,6 +348,7 @@ public class RoleplayService {
         this.pacingService = new RoleplayPacingService(this);
         this.safetyService = new RoleplaySafetyService(this);
         this.groupStatusService = new RoleplayGroupStatusService(this);
+        this.groupReplyProfileService = new RoleplayGroupReplyProfileService(this);
         this.messagePreprocessor = new RoleplayMessagePreprocessor(this);
         this.schemaService = new RoleplaySchemaService(this);
         this.executorService = new RoleplayExecutorService(this);
@@ -410,6 +412,7 @@ public class RoleplayService {
     public void reload(RoleplayConfig config,RoleplayPersona persona) {
         this.config = config;
         this.persona = persona;
+        groupReplyProfileService.reload();
         reminderService.reload(config,persona);
         timeService.reload(config);
         globalMemoryService.reload(config);
@@ -836,6 +839,26 @@ public class RoleplayService {
 
     RoleplayConfig config() {
         return config;
+    }
+
+    RoleplayGroupReplyProfileService groupReplyProfileService() {
+        return groupReplyProfileService;
+    }
+
+    String groupReplyProfile(long groupID) {
+        return groupReplyProfileService.effectiveProfile(groupID);
+    }
+
+    JSONObject groupReplyProfileStatus(long groupID) {
+        return groupReplyProfileService.status(groupID);
+    }
+
+    RoleplayGroupReplyProfileService.OperationResult setGroupReplyProfile(long groupID,String profile) {
+        return groupReplyProfileService.set(groupID,profile);
+    }
+
+    RoleplayGroupReplyProfileService.OperationResult resetGroupReplyProfile(long groupID) {
+        return groupReplyProfileService.reset(groupID);
     }
 
     void rememberNow(long groupID,String content) {

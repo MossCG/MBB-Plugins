@@ -154,10 +154,15 @@ flowchart TD
 
 稳定 persona、身份关系、输出纪律和工具策略不写入追加表，作为固定系统前缀。动态上下文、用户消息、
 工具期间补充消息和最终角色回复按时间顺序写入 `plugin_mbb_roleplay_conversation_message`。
-`plugin_mbb_roleplay_conversation_channel` 保存每个频道的压缩摘要和 `compactedThroughID`。
+默认未覆盖群由 `plugin_mbb_roleplay_conversation_channel` 保存每个频道的压缩摘要和
+`compactedThroughID`；显式群回复模型覆盖使用 `plugin_mbb_roleplay_conversation_profile_state`
+按 `replyProfile` 隔离摘要与游标，原始消息仍共享。
 
-默认窗口为 `conversationContextTokenLimit=1000000`，使用字符做保守估算，并把稳定前缀、工具 schema、
+全局窗口默认 `conversationContextTokenLimit=1000000`，群回复实际有效窗口再与该 profile 的
+`contextWindow` 取较小值。代码使用字符做保守估算，并把稳定前缀、工具预留、
 协议和最大输出一起计入预算。达到 70% 时后台预压缩，达到 85% 时同步压缩保护，默认保留最近 20% 原文。
+压缩保留量按扣除稳定前缀、摘要、工具/协议预留、输出上限、当前消息和图片余量后的剩余空间计算；
+图片输入额外预留 4,096 Token。小窗口 profile 的压缩不会改变默认大模型或其他 profile 的摘要与游标。
 压缩结果是结构化 JSON，分为当前话题、稳定偏好、边界、约定、未解决事项、关系变化和角色观点；
 同一压缩轮次内按文本去重。压缩失败时使用本地截断摘要兜底，原始消息仍保留。
 

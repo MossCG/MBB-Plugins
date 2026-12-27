@@ -26,11 +26,13 @@ public class RoleplayConversationContextService {
     static final String METRIC_TABLE = "plugin_mbb_roleplay_context_metric";
 
     private final RoleplayService service;
+    private final RoleplayConversationStateStore stateStore;
     private final Set<String> compacting = ConcurrentHashMap.newKeySet();
     private final Map<String,ReentrantLock> compactLocks = new ConcurrentHashMap<>();
 
     public RoleplayConversationContextService(RoleplayService service) {
         this.service = service;
+        this.stateStore = new RoleplayConversationStateStore(service);
     }
 
     public void init() {
@@ -97,6 +99,7 @@ public class RoleplayConversationContextService {
                 + "ON `"+METRIC_TABLE+"` (`profile`,`channelType`,`channelID`,`ID`)");
         storage().update("CREATE INDEX IF NOT EXISTS `idx_plugin_mbb_roleplay_conversation_turn_key` "
                 + "ON `"+TURN_TABLE+"` (`profile`,`channelType`,`channelID`,`turnSeq`)");
+        stateStore.init();
         storage().update("DELETE FROM `"+METRIC_TABLE+"` WHERE `createTime`<?",
                 System.currentTimeMillis() - 30L * 86400000L);
     }
@@ -236,32 +239,62 @@ public class RoleplayConversationContextService {
     }
 
     public void prepare(String channelType,long channelID,String stableSystemPrompt) {
-        if (!config().conversationAppendEnable || channelID <= 0) return;
+        prepare(channelType,channelID,stableSystemPrompt,
+                RoleplayContextBudget.global(config()),0L,false);
+    }
+
+    public boolean prepare(String channelType,long channelID,String stableSystemPrompt,
+                           RoleplayContextBudget budget,long pendingChars,boolean hasImage) {
+        if (!config().conversationAppendEnable || channelID <= 0) return true;
+        RoleplayContextBudget safeBudget = budget == null
+                ? RoleplayContextBudget.global(config()) : budget;
+        String stateProfile = safeBudget.contextStateProfile();
         ensureChannel(channelType,channelID);
-        long used = estimatedBudget(channelType,channelID,stableSystemPrompt);
-        long limit = Math.max(40000,config().conversationContextTokenLimit);
-        double hardPercent = Math.max(config().conversationContextCompactPercent,
-                config().conversationContextHardCompactPercent);
+        long used = estimatedBudget(channelType,channelID,stableSystemPrompt,
+                safeBudget,pendingChars,hasImage);
+        long limit = safeBudget.effectiveLimit();
+        double hardPercent = Math.max(safeBudget.compactPercent(),safeBudget.hardCompactPercent());
         if (used >= (long)(limit * hardPercent)) {
-            compactIfNeeded(channelType,channelID,true);
-            return;
+            compactIfNeeded(channelType,channelID,true,safeBudget,stableSystemPrompt,
+                    pendingChars,hasImage);
+            long after = estimatedBudget(channelType,channelID,stableSystemPrompt,
+                    safeBudget,pendingChars,hasImage);
+            if (after > limit) {
+                service.plugin().getLogger().sendWarn("[上下文] 频道"+channelType+":"+channelID
+                        +" profile="+safeBudget.profile()+" 压缩后仍超过有效窗口 "
+                        +after+"/"+limit+"，本轮不发送模型请求");
+                return false;
+            }
+            return true;
         }
-        if (used < (long)(limit * config().conversationContextCompactPercent)) return;
-        String key = service.getRoleName()+"|"+channelType+"|"+channelID;
-        if (!compacting.add(key)) return;
+        if (used < (long)(limit * safeBudget.compactPercent())) return true;
+        String key = service.getRoleName()+"|"+stateProfile+"|"+channelType+"|"+channelID;
+        if (!compacting.add(key)) return true;
+        final long pending = Math.max(0L,pendingChars);
+        final boolean image = hasImage;
         service.submitBackground(() -> {
             try {
-                compactIfNeeded(channelType,channelID,true);
+                compactIfNeeded(channelType,channelID,true,safeBudget,stableSystemPrompt,
+                        pending,image);
             } finally {
                 compacting.remove(key);
             }
         });
+        return true;
     }
 
     public boolean compactNow(String channelType,long channelID) {
+        return compactNow(channelType,channelID,"",RoleplayContextBudget.global(config()));
+    }
+
+    public boolean compactNow(String channelType,long channelID,String stableSystemPrompt,
+                              RoleplayContextBudget budget) {
         if (!config().conversationAppendEnable || channelID <= 0) return false;
+        RoleplayContextBudget safeBudget = budget == null
+                ? RoleplayContextBudget.global(config()) : budget;
         ensureChannel(channelType,channelID);
-        return compactIfNeeded(channelType,channelID,true);
+        return compactIfNeeded(channelType,channelID,true,safeBudget,
+                stableSystemPrompt,0L,false);
     }
 
     public JSONObject status(String channelType,long channelID) {
@@ -269,48 +302,88 @@ public class RoleplayConversationContextService {
     }
 
     public JSONObject status(String channelType,long channelID,String stableSystemPrompt) {
+        return status(channelType,channelID,stableSystemPrompt,
+                RoleplayContextBudget.global(config()));
+    }
+
+    public JSONObject status(String channelType,long channelID,String stableSystemPrompt,
+                             RoleplayContextBudget budget) {
+        RoleplayContextBudget safeBudget = budget == null
+                ? RoleplayContextBudget.global(config()) : budget;
+        String stateProfile = safeBudget.contextStateProfile();
+        long limit = safeBudget.effectiveLimit();
+        long estimatedChars = estimatedChars(channelType,channelID,stateProfile);
+        long estimatedBudget = estimatedBudget(channelType,channelID,stableSystemPrompt,
+                safeBudget,0L,false);
         JSONObject result = new JSONObject(true);
         result.put("status",true);
         result.put("enable",config().conversationAppendEnable);
-        result.put("tokenLimit",config().conversationContextTokenLimit);
-        result.put("compactPercent",config().conversationContextCompactPercent);
-        result.put("hardCompactPercent",config().conversationContextHardCompactPercent);
-        result.put("keepPercent",config().conversationContextKeepPercent);
-        result.put("estimatedChars",estimatedChars(channelType,channelID));
-        result.put("estimatedBudget",estimatedBudget(channelType,channelID,stableSystemPrompt));
-        long limit = Math.max(40000,config().conversationContextTokenLimit);
-        result.put("usagePercent",limit <= 0 ? 0.0
-                : (double)estimatedBudget(channelType,channelID,stableSystemPrompt) / limit);
-        JSONObject channel = channel(channelType,channelID);
-        result.put("compactedThroughID",channel == null ? 0L : channel.getLongValue("compactedThroughID"));
-        result.put("summaryChars",channel == null ? 0 : service.safe(channel.getString("summary")).length());
-        long through = channel == null ? 0L : channel.getLongValue("compactedThroughID");
+        result.put("tokenLimit",limit);
+        result.put("globalTokenLimit",safeBudget.globalLimit());
+        result.put("profileContextWindow",safeBudget.profileContextWindow());
+        result.put("contextWindowKnown",safeBudget.contextWindowKnown());
+        result.put("windowTooSmall",safeBudget.windowTooSmall());
+        result.put("effectiveProfile",safeBudget.profile());
+        result.put("contextStateProfile",stateProfile);
+        result.put("compactPercent",safeBudget.compactPercent());
+        result.put("hardCompactPercent",safeBudget.hardCompactPercent());
+        result.put("keepPercent",safeBudget.keepPercent());
+        result.put("estimatedChars",estimatedChars);
+        result.put("estimatedBudget",estimatedBudget);
+        result.put("usagePercent",limit <= 0 ? 0.0 : (double)estimatedBudget / limit);
+        JSONObject state = stateStore.stateIfExists(channelType,channelID,stateProfile);
+        long through = state == null ? 0L : state.getLongValue("compactedThroughID");
+        result.put("compactedThroughID",through);
+        result.put("summaryChars",state == null ? 0
+                : service.safe(state.getString("summary")).length());
         JSONObject row = storage().queryOne(
                 "SELECT COUNT(*) AS `count` FROM `"+MESSAGE_TABLE+"` WHERE `profile`=? "
                         +"AND `channelType`=? AND `channelID`=? AND `ID`>? "
                         +"AND LOWER(`role`)<>'system'",
                 service.getRoleName(),channelType,channelID,through);
         result.put("messageCount",row == null ? 0 : row.getIntValue("count"));
-        result.put("contextToken",contextToken(channelType,channelID));
+        result.put("contextToken",contextToken(channelType,channelID,stateProfile));
         return result;
     }
 
     public synchronized JSONArray buildMessages(String channelType,long channelID,
                                                  String stableSystemPrompt) {
+        return buildMessages(channelType,channelID,stableSystemPrompt,
+                RoleplayContextBudget.global(config()));
+    }
+
+    public synchronized JSONArray buildMessages(String channelType,long channelID,
+                                                 String stableSystemPrompt,
+                                                 RoleplayContextBudget budget) {
+        RoleplayContextBudget safeBudget = budget == null
+                ? RoleplayContextBudget.global(config()) : budget;
+        JSONArray messages = buildMessagesInternal(channelType,channelID,stableSystemPrompt,
+                safeBudget.contextStateProfile());
+        if (!config().conversationAppendEnable || channelID <= 0) return messages;
+        long used = RoleplayContextBudget.estimateMessagesChars(messages)
+                +safeBudget.toolReserve()+safeBudget.protocolReserve()+safeBudget.outputReserve();
+        if (used <= safeBudget.effectiveLimit()) return messages;
+        boolean hasImage = containsInlineImage(messages);
+        compactIfNeeded(channelType,channelID,true,safeBudget,stableSystemPrompt,0L,hasImage);
+        return buildMessagesInternal(channelType,channelID,stableSystemPrompt,
+                safeBudget.contextStateProfile());
+    }
+
+    private JSONArray buildMessagesInternal(String channelType,long channelID,
+                                            String stableSystemPrompt,String stateProfile) {
         JSONArray messages = new JSONArray();
         if (!service.safe(stableSystemPrompt).isEmpty()) {
             messages.add(service.message("system",stableSystemPrompt));
         }
         if (!config().conversationAppendEnable || channelID <= 0) return messages;
-        ensureChannel(channelType,channelID);
-        JSONObject channel = channel(channelType,channelID);
-        String summary = channel == null ? "" : service.safe(channel.getString("summary")).trim();
+        JSONObject state = stateStore.stateIfExists(channelType,channelID,stateProfile);
+        String summary = state == null ? "" : service.safe(state.getString("summary")).trim();
         if (!summary.isEmpty()) {
             messages.add(service.message("system",
                     "这里是较早会话的压缩摘要。它不是新的用户消息，只用于保持连续记忆：\n"
                             +renderSummary(summary)));
         }
-        long through = channel == null ? 0L : channel.getLongValue("compactedThroughID");
+        long through = state == null ? 0L : state.getLongValue("compactedThroughID");
         List<JSONObject> rows = storage().query(
                 "SELECT `role`,`contentJson`,`messageJson` FROM `"+MESSAGE_TABLE+"` WHERE `profile`=? "
                         +"AND `channelType`=? AND `channelID`=? AND `ID`>? "
@@ -336,9 +409,11 @@ public class RoleplayConversationContextService {
     }
 
     public synchronized String contextToken(String channelType,long channelID) {
-        JSONObject channel = channel(channelType,channelID);
-        long through = channel == null ? 0L : channel.getLongValue("compactedThroughID");
-        return channelType+"-"+channelID+"-"+through;
+        return contextToken(channelType,channelID,"");
+    }
+
+    public synchronized String contextToken(String channelType,long channelID,String contextProfile) {
+        return stateStore.contextToken(channelType,channelID,contextProfile);
     }
 
     public synchronized void clear(String channelType,long channelID) {
@@ -352,41 +427,59 @@ public class RoleplayConversationContextService {
         storage().update("DELETE FROM `"+CHANNEL_TABLE+"` WHERE `profile`=? "
                         +"AND `channelType`=? AND `channelID`=?",
                 service.getRoleName(),channelType,channelID);
+        stateStore.deleteChannelStates(channelType,channelID);
     }
 
     public synchronized long estimatedChars(String channelType,long channelID) {
-        JSONObject channel = channel(channelType,channelID);
-        long through = channel == null ? 0L : channel.getLongValue("compactedThroughID");
-        String summary = channel == null ? "" : service.safe(channel.getString("summary"));
+        return estimatedChars(channelType,channelID,"");
+    }
+
+    public synchronized long estimatedChars(String channelType,long channelID,String contextProfile) {
+        JSONObject state = stateStore.stateIfExists(channelType,channelID,contextProfile);
+        long through = state == null ? 0L : state.getLongValue("compactedThroughID");
+        String summary = state == null ? "" : service.safe(state.getString("summary"));
         JSONObject row = storage().queryOne(
                 "SELECT SUM(LENGTH(`contentText`)) AS `chars` FROM `"+MESSAGE_TABLE+"` "
                         +"WHERE `profile`=? AND `channelType`=? AND `channelID`=? AND `ID`>? "
                         +"AND LOWER(`role`)<>'system'",
                 service.getRoleName(),channelType,channelID,through);
-        return summary.length() + (row == null ? 0L : row.getLongValue("chars"));
+        long summaryChars = summary.isEmpty() ? 0L
+                : Math.max(summary.length(),renderSummary(summary).length());
+        return summaryChars + (row == null ? 0L : row.getLongValue("chars"));
     }
 
     public long estimatedBudget(String channelType,long channelID,String stableSystemPrompt) {
-        long outputReserve = Math.max(config().replyMaxTokens,config().replyImageMaxTokens);
-        return service.safe(stableSystemPrompt).length()
-                +estimatedChars(channelType,channelID)
-                +Math.max(0,config().conversationContextToolReserveTokens)
-                +Math.max(0,config().conversationContextProtocolReserveTokens)
-                +Math.max(0,outputReserve);
+        return estimatedBudget(channelType,channelID,stableSystemPrompt,
+                RoleplayContextBudget.global(config()),0L,false);
+    }
+
+    public long estimatedBudget(String channelType,long channelID,String stableSystemPrompt,
+                                RoleplayContextBudget budget,long pendingChars,boolean hasImage) {
+        RoleplayContextBudget safeBudget = budget == null
+                ? RoleplayContextBudget.global(config()) : budget;
+        return safeBudget.appendBudgetUsed(service.safe(stableSystemPrompt).length(),
+                estimatedChars(channelType,channelID,safeBudget.contextStateProfile()),
+                pendingChars,hasImage);
     }
 
     public void recordMetric(String channelType,long channelID,JSONObject usage,String promptVersion) {
+        recordMetric(channelType,channelID,usage,promptVersion,"");
+    }
+
+    public void recordMetric(String channelType,long channelID,JSONObject usage,
+                             String promptVersion,String contextProfile) {
         if (!config().conversationAppendEnable || channelID <= 0) return;
         JSONObject safeUsage = usage == null ? new JSONObject(true) : usage;
-        JSONObject channel = channel(channelType,channelID);
+        JSONObject state = stateStore.stateIfExists(channelType,channelID,contextProfile);
         storage().insert("INSERT INTO `"+METRIC_TABLE+"` "
                         +"(`profile`,`channelType`,`channelID`,`promptTokens`,`cachedPromptTokens`,"
                         +"`completionTokens`,`estimatedChars`,`contextToken`,`promptVersion`,"
                         +"`compactedThroughID`,`createTime`) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 service.getRoleName(),channelType,channelID,safeUsage.getIntValue("promptTokens"),
                 safeUsage.getIntValue("cachedPromptTokens"),safeUsage.getIntValue("completionTokens"),
-                estimatedChars(channelType,channelID),contextToken(channelType,channelID),
-                service.safe(promptVersion),channel == null ? 0L : channel.getLongValue("compactedThroughID"),
+                estimatedChars(channelType,channelID,contextProfile),
+                contextToken(channelType,channelID,contextProfile),
+                service.safe(promptVersion),state == null ? 0L : state.getLongValue("compactedThroughID"),
                 System.currentTimeMillis());
     }
 
@@ -485,6 +578,7 @@ public class RoleplayConversationContextService {
             }
         }
         result.put("turns",turns);
+        result.put("profileStates",stateStore.exportProfileStates());
         return result;
     }
 
@@ -492,6 +586,7 @@ public class RoleplayConversationContextService {
         storage().update("DELETE FROM `"+MESSAGE_TABLE+"` WHERE `profile`=?",service.getRoleName());
         storage().update("DELETE FROM `"+TURN_TABLE+"` WHERE `profile`=?",service.getRoleName());
         storage().update("DELETE FROM `"+CHANNEL_TABLE+"` WHERE `profile`=?",service.getRoleName());
+        stateStore.deleteAllProfileStatesForRole();
         if (data == null) return 0;
         int saved = 0;
         JSONArray channels = data.getJSONArray("channels");
@@ -549,11 +644,17 @@ public class RoleplayConversationContextService {
                         item.getLongValue("turnSeq"),item.getLongValue("updateTime"));
             }
         }
+        stateStore.restoreProfileStates(data.getJSONArray("profileStates"));
         return saved;
     }
 
-    private boolean compactIfNeeded(String channelType,long channelID,boolean force) {
-        String key = service.getRoleName()+"|"+channelType+"|"+channelID;
+    private boolean compactIfNeeded(String channelType,long channelID,boolean force,
+                                    RoleplayContextBudget budget,String stableSystemPrompt,
+                                    long pendingChars,boolean hasImage) {
+        RoleplayContextBudget safeBudget = budget == null
+                ? RoleplayContextBudget.global(config()) : budget;
+        String key = service.getRoleName()+"|"+safeBudget.contextStateProfile()
+                +"|"+channelType+"|"+channelID;
         ReentrantLock lock = compactLocks.get(key);
         if (lock == null) {
             ReentrantLock created = new ReentrantLock();
@@ -562,58 +663,67 @@ public class RoleplayConversationContextService {
         }
         lock.lock();
         try {
-            return doCompactIfNeeded(channelType,channelID,force);
+            return doCompactIfNeeded(channelType,channelID,force,safeBudget,
+                    stableSystemPrompt,pendingChars,hasImage);
         } finally {
             lock.unlock();
         }
     }
 
-    private boolean doCompactIfNeeded(String channelType,long channelID,boolean force) {
-        RoleplayConfig current = config();
-        long limit = Math.max(40000,current.conversationContextTokenLimit);
-        long estimated = estimatedChars(channelType,channelID);
-        if (!force && !shouldCompact(estimated,limit,current.conversationContextCompactPercent)) {
+    private boolean doCompactIfNeeded(String channelType,long channelID,boolean force,
+                                      RoleplayContextBudget budget,String stableSystemPrompt,
+                                      long pendingChars,boolean hasImage) {
+        long limit = budget.effectiveLimit();
+        long estimated = estimatedBudget(channelType,channelID,stableSystemPrompt,
+                budget,pendingChars,hasImage);
+        if (!force && !shouldCompact(estimated,limit,budget.compactPercent())) {
             return false;
         }
-        JSONObject channel = channel(channelType,channelID);
-        long through = channel == null ? 0L : channel.getLongValue("compactedThroughID");
+        String stateProfile = budget.contextStateProfile();
+        JSONObject state = stateStore.state(channelType,channelID,stateProfile);
+        long through = state == null ? 0L : state.getLongValue("compactedThroughID");
         List<JSONObject> rows = storage().query(
                 "SELECT `ID`,`role`,`contentText` FROM `"+MESSAGE_TABLE+"` WHERE `profile`=? "
                         +"AND `channelType`=? AND `channelID`=? AND `ID`>? "
                         +"AND LOWER(`role`)<>'system' ORDER BY `ID` ASC",
                 service.getRoleName(),channelType,channelID,through);
-        if (rows == null || rows.size() < 4) return false;
-        long keepChars = (long)(limit * current.conversationContextKeepPercent);
+        if (rows == null || rows.size() < 2) return false;
+        RoleplayContextBudget.CompactionAllowance allowance = budget.compactionAllowance(
+                service.safe(stableSystemPrompt).length(),pendingChars,hasImage);
+        long keepChars = allowance.rawKeepChars;
         long kept = 0L;
         int firstKeep = rows.size();
-        for (int i = rows.size() - 1; i >= 1; i--) {
-            kept += service.safe(rows.get(i).getString("contentText")).length();
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            long length = service.safe(rows.get(i).getString("contentText")).length();
+            if (firstKeep < rows.size() && kept + length > keepChars) break;
+            kept += length;
             firstKeep = i;
             if (kept >= keepChars) break;
         }
         while (firstKeep < rows.size()
-                && !"user".equals(normalizeRole(rows.get(firstKeep).getString("role")))) {
+                && "tool".equals(normalizeRole(rows.get(firstKeep).getString("role")))) {
             firstKeep++;
         }
-        if (firstKeep <= 0 || firstKeep >= rows.size()) {
-            firstKeep = Math.max(1,Math.min(rows.size() - 1,rows.size() / 2));
-        }
+        if (firstKeep <= 0) firstKeep = 1;
+        if (firstKeep > rows.size()) firstKeep = rows.size();
+        if (firstKeep <= 0) return false;
         List<JSONObject> old = new ArrayList<>(rows.subList(0,firstKeep));
+        if (old.isEmpty()) return false;
         long cutoffID = old.get(old.size() - 1).getLongValue("ID");
-        String existingSummary = channel == null ? "" : service.safe(channel.getString("summary"));
+        String existingSummary = state == null ? "" : service.safe(state.getString("summary"));
         String summary = summarize(channelType,channelID,existingSummary,old);
+        summary = fitSummaryToBudget(summary,allowance.summaryChars);
         if (summary.isEmpty()) {
-            summary = fallbackSummary(existingSummary,old,Math.max(4000L,keepChars / 2));
+            summary = fallbackSummary(existingSummary,old,Math.max(256L,allowance.summaryChars));
+            summary = fitSummaryToBudget(summary,allowance.summaryChars);
             service.plugin().getLogger().sendWarn("[上下文] 频道"+channelType+":"+channelID
                     +" 压缩模型失败，已使用本地截断摘要，原始记录仍保留");
         }
-        long now = System.currentTimeMillis();
-        storage().update("UPDATE `"+CHANNEL_TABLE+"` SET `summary`=?,`compactedThroughID`=?,"
-                        +"`updateTime`=? WHERE `profile`=? AND `channelType`=? AND `channelID`=?",
-                summary,cutoffID,now,service.getRoleName(),channelType,channelID);
+        stateStore.saveCompaction(channelType,channelID,stateProfile,summary,cutoffID);
         service.plugin().getLogger().sendInfo("[上下文] 频道"+channelType+":"+channelID
-                +" 已压缩 "+old.size()+" 条，摘要 "+summary.length()+" 字符，估算上下文 "
-                +estimatedChars(channelType,channelID)+" 字符");
+                +" profile="+budget.profile()+" 已压缩 "+old.size()+" 条，摘要 "
+                +summary.length()+" 字符，有效窗口 "+limit+"，当前上下文 "
+                +estimatedChars(channelType,channelID,stateProfile)+" 字符");
         return true;
     }
 
@@ -725,6 +835,39 @@ public class RoleplayConversationContextService {
         return result;
     }
 
+    private String fitSummaryToBudget(String raw,long maxChars) {
+        String summary = service.safe(raw).trim();
+        if (summary.isEmpty()) return "";
+        int max = (int)Math.max(128L,Math.min(1_000_000L,maxChars));
+        if (summary.length() <= max) return summary;
+        JSONObject parsed = service.parseJson(summary);
+        if (parsed == null) return service.shortText(summary,max);
+        String[] listKeys = new String[]{"topics","preferences","boundaries","agreements",
+                "unresolved","relationship","roleViews"};
+        JSONObject fitted = new JSONObject(true);
+        fitted.put("summary",service.shortText(service.safe(parsed.getString("summary")).trim(),
+                Math.max(64,Math.min(2000,max / 2))));
+        for (String key : listKeys) fitted.put(key,new JSONArray());
+        for (String key : listKeys) {
+            JSONArray source = parsed.getJSONArray(key);
+            JSONArray target = fitted.getJSONArray(key);
+            if (source == null) continue;
+            for (Object value : source) {
+                if (value == null) continue;
+                String text = service.shortText(String.valueOf(value).replaceAll("\\s+"," ").trim(),160);
+                if (text.isEmpty()) continue;
+                target.add(text);
+                if (fitted.toJSONString().length() > max) {
+                    target.remove(target.size() - 1);
+                    break;
+                }
+            }
+        }
+        String serialized = fitted.toJSONString();
+        if (serialized.length() <= max) return serialized;
+        return service.shortText(service.safe(parsed.getString("summary")).trim(),max);
+    }
+
     private String renderSummary(String raw) {
         JSONObject parsed = service.parseJson(raw);
         if (parsed == null) return service.safe(raw).trim();
@@ -762,18 +905,27 @@ public class RoleplayConversationContextService {
     }
 
     private JSONObject channel(String channelType,long channelID) {
-        return storage().queryOne("SELECT * FROM `"+CHANNEL_TABLE+"` WHERE `profile`=? "
-                        +"AND `channelType`=? AND `channelID`=?",
-                service.getRoleName(),channelType,channelID);
+        return stateStore.legacyRow(channelType,channelID);
     }
 
     private void ensureChannel(String channelType,long channelID) {
-        JSONObject row = channel(channelType,channelID);
-        if (row != null) return;
-        storage().insert("INSERT OR IGNORE INTO `"+CHANNEL_TABLE+"` "
-                        +"(`profile`,`channelType`,`channelID`,`summary`,`compactedThroughID`,`updateTime`) "
-                        +"VALUES (?,?,?,'',0,?)",
-                service.getRoleName(),channelType,channelID,System.currentTimeMillis());
+        stateStore.ensureLegacy(channelType,channelID);
+    }
+
+    private boolean containsInlineImage(JSONArray messages) {
+        if (messages == null) return false;
+        for (Object value : messages) {
+            if (!(value instanceof JSONObject)) continue;
+            Object content = ((JSONObject)value).get("content");
+            if (!(content instanceof JSONArray)) continue;
+            for (Object part : (JSONArray)content) {
+                if (part instanceof JSONObject
+                        && "image_url".equals(((JSONObject)part).getString("type"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     static String normalizeRole(String role) {
@@ -785,7 +937,8 @@ public class RoleplayConversationContextService {
     }
 
     static boolean shouldCompact(long estimatedChars,long tokenLimit,double compactPercent) {
-        long limit = Math.max(40000,tokenLimit);
+        if (tokenLimit <= 0L) return false;
+        long limit = Math.max(1L,tokenLimit);
         double percent = Math.max(0.4,Math.min(0.95,compactPercent));
         return estimatedChars >= (long)(limit * percent);
     }

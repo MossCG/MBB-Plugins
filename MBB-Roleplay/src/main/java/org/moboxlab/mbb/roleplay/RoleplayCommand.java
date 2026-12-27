@@ -32,6 +32,7 @@ public class RoleplayCommand extends BotCommand {
     private final RoleplayMemberCommandHandler roleplayMemberCommandHandler;
     private final RoleplayBotCommandHandler roleplayBotCommandHandler;
     private final RoleplayTrainCommandHandler roleplayTrainCommandHandler;
+    private final RoleplayModelCommandHandler roleplayModelCommandHandler;
 
     RoleplayService service() {
         return service;
@@ -52,6 +53,7 @@ public class RoleplayCommand extends BotCommand {
         this.roleplayMemberCommandHandler = new RoleplayMemberCommandHandler(this);
         this.roleplayBotCommandHandler = new RoleplayBotCommandHandler(this);
         this.roleplayTrainCommandHandler = new RoleplayTrainCommandHandler(this);
+        this.roleplayModelCommandHandler = new RoleplayModelCommandHandler(this);
     }
 
     @Override
@@ -84,6 +86,7 @@ public class RoleplayCommand extends BotCommand {
                 "/role status",
                 "/role random",
                 "/role context [status|compact|clear]",
+                "/role model [status|set <profile>|reset]",
                 "/role quiet add|remove");
     }
 
@@ -100,6 +103,10 @@ public class RoleplayCommand extends BotCommand {
         }
         if (!sender.hasPermission(CommandPermission.BOT_ADMIN)) {
             sender.sendMessage("管理角色扮演插件需要机器人管理员权限。");
+            return true;
+        }
+        if ("model".equals(action)) {
+            handleModel(sender,args);
             return true;
         }
         if ("status".equals(action)) {
@@ -140,9 +147,14 @@ public class RoleplayCommand extends BotCommand {
                 sender.sendMessage("当前群的追加式会话上下文已清空。");
                 return true;
             }
+            RoleplayGroupReplyProfileService.Resolution resolution =
+                    service.groupReplyProfileService().resolve(groupID);
+            RoleplayContextBudget budget = RoleplayContextBudget.from(resolution,service.config());
+            String stablePrompt = service.promptAssembler().buildStableSystemPrompt();
             if ("compact".equals(sub)) {
                 service.submitBackground(() -> {
-                    boolean compacted = service.conversationContextService().compactNow("group",groupID);
+                    boolean compacted = service.conversationContextService().compactNow(
+                            "group",groupID,stablePrompt,budget);
                     sender.sendMessage(compacted
                             ? "当前群会话上下文已压缩。"
                             : "当前群可供压缩的消息不足。");
@@ -151,10 +163,20 @@ public class RoleplayCommand extends BotCommand {
                 return true;
             }
             JSONObject status = service.conversationContextService().status("group",groupID,
-                    service.promptAssembler().buildStableSystemPrompt());
+                    stablePrompt,budget);
             JSONObject cache = service.conversationContextService().cacheStats("group",groupID);
+            int profileWindow = status.getIntValue("profileContextWindow");
             sender.sendMessage("追加式上下文："+(status.getBooleanValue("enable") ? "开" : "关")
-                    +"\n窗口上限："+status.getIntValue("tokenLimit")+" Token（按字符保守估算）"
+                    +"\n配置默认："+service.safe(service.config().aiProfile)
+                    +"\n群保存覆盖："+(resolution.savedProfile.isEmpty()
+                    ? "未设置" : resolution.savedProfile)
+                    +"\n实际生效 profile："+status.getString("effectiveProfile")
+                    +(status.getBooleanValue("windowTooSmall") ? "（窗口过小）" : "")
+                    +(resolution.fallback ? "（已回退："+resolution.reason+"）" : "")
+                    +"\nprofile 窗口："+(profileWindow > 0 ? profileWindow+" Token" : "未知")
+                    +(status.getBooleanValue("contextWindowKnown") ? "" : "（沿用全局窗口）")
+                    +"\n全局窗口上限："+status.getLongValue("globalTokenLimit")+" Token"
+                    +"\n有效窗口："+status.getLongValue("tokenLimit")+" Token（按字符保守估算）"
                     +"\n当前估算："+status.getLongValue("estimatedChars")+" Token"
                     +"\n预算占用："+String.format(java.util.Locale.ROOT,"%.1f%%",
                     status.getDoubleValue("usagePercent") * 100)
@@ -305,7 +327,7 @@ public class RoleplayCommand extends BotCommand {
             sender.sendMessage(changed ? "角色设定已切换："+args[2] : "切换失败，请检查文件名是否存在。");
             return true;
         }
-        sender.sendMessage("用法：/role status | random | context | enable/disable | groups | reload | memory | forget | persona");
+        sender.sendMessage("用法：/role status | random | context | model | enable/disable | groups | reload | memory | forget | persona");
         return true;
     }
 
@@ -410,6 +432,10 @@ public class RoleplayCommand extends BotCommand {
 
     private void handleHelp(CommandSender sender,String[] args) {
         roleplayMemberCommandHandler.handleHelp(sender,args);
+    }
+
+    private void handleModel(CommandSender sender,String[] args) {
+        roleplayModelCommandHandler.handleModel(sender,args);
     }
 
     private void handleBot(CommandSender sender,String[] args) {

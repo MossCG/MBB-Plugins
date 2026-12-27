@@ -437,6 +437,35 @@ quietReplyEnable: true
 回复时只注入当前消息命中且优先级较高的小部分词条；模型需要额外查词时可调用 `slang_search`。
 修改 JSON 后执行 `/role reload` 即可重新加载，无需重启。文件缺失时插件会重新释放默认词集；JSON 损坏时只停用词集注入，不影响正常聊天。
 
+### 按群角色回复模型
+
+`aiProfile` 是所有 AI 调用点的默认 profile，也是群回复的配置默认值。管理员可以在当前群用
+`/role model set <profile>` 为群聊主回复单独指定模型，用 `/role model reset` 清空覆盖，
+用 `/role model status` 查看配置默认、群保存覆盖、实际生效 profile 和 MBB-AI 当前可用名称。
+覆盖持久化在 `plugin_mbb_roleplay_group.replyProfile`，空字符串表示继承 `aiProfile`。
+
+群覆盖只作用于当前群的回复生成和同一回合的工具循环；戳一戳回复复用主回复链路，因此也会跟随。
+路由 `routerProfile`、复核 `replyReviewProfile`、记忆/合并/压缩、私聊、随机刻与提醒、生图回调、
+表情视觉等调用点继续使用原有 profile，不会被该覆盖改变。
+
+`set` 会通过 MBB-AI 公共服务 `status` 实时校验精确 profile 名称，只接受当前支持的能力；
+provider 为空或无法确认时不会误拒绝合法配置，明确不支持的 provider 会拒绝且不覆盖旧值。
+目标覆盖 profile 必须提供有效的 `contextWindow`，且不能小于当前稳定提示词、固定预留与最小
+当前消息余量；缺失、0、非法或过小都会拒绝设置且不修改旧覆盖。默认继承 profile 不要求已知窗口，
+未知时继续沿用全局 `conversationContextTokenLimit`。
+已保存 profile 在运行时被删除、窗口丢失/过小或变为不支持时，回复会回退到 `config.aiProfile`
+并限频输出告警，但不会回写或删除群覆盖；profile 恢复后自动重新生效。若群覆盖和配置默认都无效，
+则继续走原有 AI 调用失败路径。每回合的有效窗口为
+`min(conversationContextTokenLimit, profile.contextWindow)`，窗口未知时使用全局上限；代码不再给
+小窗口套用 40k 隐式下限。动态资料、当前消息、4,096 Token 图片安全余量、压缩保留原文、工具结果和
+最终请求都使用同一有效预算；无法容纳时明确拒绝本轮请求，不静默截断。
+
+显式群覆盖 profile 的摘要和 `compactedThroughID` 写入
+`plugin_mbb_roleplay_conversation_profile_state`，原始消息和回合序号仍共享；默认未覆盖群继续使用
+旧 `plugin_mbb_roleplay_conversation_channel` 状态。因此小窗口模型压缩不会改动默认大模型或其他
+profile 的摘要与游标。`contextToken` 和 provider `sessionId` 都包含实际生效 profile 的稳定信息，
+切回原 profile 时会恢复其原压缩状态和会话命名空间。
+
 `replyReviewEnable` 默认 `true`。角色回复在发送前会经过 `RoleplayReplyReviewService` 统一复核和风格后处理：检查角色口吻、AI 味、总结腔、说教和重复；删除模型凭空生成的链接；单句超过 `replySegmentMaxChars` 时做压缩简写、换行或分成短句。复核返回合法 `rewrite` 时会使用改写文本，不再要求必须先低于 `replyReviewMinScore`。单条回复和合批段落默认都最多使用 5 行；分别由 `replyBeatMaxSegments` 和 `replyMaxSegments` 控制。`replyReviewProfile` 留空时使用 `aiProfile`。
 
 任何心情下都不保留句号。复核和发送兜底都会把“。”转换成换行节拍；情绪只影响语气，不放宽标点规则。私聊同样不使用句号。
@@ -633,5 +662,12 @@ typing 状态不会取消已经开始的 AI，只有真实消息到达才会清�
 ## 升级说明
 
 `config.yml` 中缺失的配置项会自动补全。角色文件仍只在文件不存在时释放；如果要应用新版内置示例 persona，可以执行 `/role persona reset <文件名>`，或手动合并 `persona-*.json`。
+
+按群回复模型覆盖会在插件启动时通过 `ensureColumn` 自动为 `plugin_mbb_roleplay_group` 补上
+`replyProfile TEXT NOT NULL DEFAULT ''`，并自动创建
+`plugin_mbb_roleplay_conversation_profile_state` 独立状态表；不需要手动迁移，也不提升
+`configVersion`。旧群行的空值自动按继承 `aiProfile` 处理，旧 channel 摘要与游标继续作为默认状态。
+新版记忆备份 `version=9` 会在 `conversationContext.profileStates` 保存覆盖 profile 状态；恢复旧备份
+没有该字段时只清空覆盖状态，不影响旧 channel 状态恢复。
 
 情绪机制升级到配置结构版本 18 后，会自动创建 `plugin_mbb_roleplay_mood`、`plugin_mbb_roleplay_relation` 和 `plugin_mbb_roleplay_emotion_event` 三张表；黑名单机制会创建 `plugin_mbb_roleplay_blacklist`。免打扰名单会创建 `plugin_mbb_roleplay_quiet`，首次启用即自动建表，不需要迁移。旧记忆备份仍可恢复；包含 `emotion` 和 `blacklist` 字段的新备份会同时恢复情绪、用户关系和黑名单。该版本还会为已有关系表补齐小数累计字段，并自动迁移旧初始好感、每日变化上限和情绪分析单项上限。

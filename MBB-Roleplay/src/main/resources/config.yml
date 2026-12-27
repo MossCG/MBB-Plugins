@@ -62,7 +62,7 @@ randomActivityShareMinScore: 0.75
 randomActivityTimeoutSecond: 300
 #是否启用追加式会话上下文与自动压缩
 conversationAppendEnable: true
-#模型上下文 Token 上限；代码按保守字符估算并在压缩阈值触发
+#模型上下文 Token 全局上限；群回复实际取它与 profile contextWindow 的较小值，按保守字符估算
 conversationContextTokenLimit: 1000000
 #上下文达到窗口上限的多少比例时压缩
 conversationContextCompactPercent: 0.70

@@ -14,6 +14,9 @@
 | `/role reload` | `BOT_ADMIN` | 重载角色设定和配置 |
 | `/role config` | `BOT_ADMIN` | 查看配置文件与补全状态 |
 | `/role config repair` | `BOT_ADMIN` | 手动补全缺失配置项 |
+| `/role model status` | `BOT_ADMIN` | 查看配置默认、当前群覆盖、实际生效 profile 和 MBB-AI 可用 profile 名称 |
+| `/role model set <profile>` | `BOT_ADMIN` | 实时校验 profile、provider 和有效的 `contextWindow` 后设置当前群角色回复模型；仅影响群主回复、工具循环和戳一戳回复 |
+| `/role model reset` | `BOT_ADMIN` | 清空当前群回复模型覆盖，恢复使用 `aiProfile` |
 | `/role blacklist list` | `BOT_ADMIN` | 查看当前群黑名单 |
 | `/role blacklist add <QQ\|@群友> [原因]` | `BOT_ADMIN` | 将用户加入当前群黑名单，后续过滤其消息和戳一戳，不删除已有用户记忆 |
 | `/role blacklist remove <QQ\|@群友>` | `BOT_ADMIN` | 将用户移出当前群黑名单 |
@@ -52,6 +55,8 @@
 
 `/role quiet add` 和 `/role quiet remove` 允许普通群员自助使用；`/role` 的其他子命令仍然需要 `BOT_ADMIN`。
 
+`/role model` 仅在群聊中可用，并且只操作发送命令的当前群。`status` 显示配置默认、群覆盖、实际生效 profile、各 profile 的 `contextWindow`、全局上限和有效窗口，不输出 MBB-AI 的 `baseUrl`、Token 或 API Key。显式覆盖必须先有足够且有效的 `contextWindow`；默认继承 profile 未知窗口时继续沿用全局上限。切换模型不会清空群聊历史和原始消息；显式覆盖 profile 使用独立摘要/压缩游标，provider 会话按实际生效 profile 隔离，切回原 profile 会恢复其游标和会话命名空间。
+
 | `/role member [QQ\|@群友]` | `BOT_ADMIN` | 查看角色对某个群员的个人印象，不填参数则看自己 |
 | `/role member clear <QQ\|@群友>` | `BOT_ADMIN` | 清空对某个群员的个人印象 |
 | `/role member friendclear <QQ\|@群友>` | `BOT_ADMIN` | 清空指定用户的好友长期记忆 |
@@ -68,7 +73,7 @@
 | `/role bot max <1-10>` | `BOT_ADMIN` | 设置无人插话时的连续回应上限 |
 | `/role bot qq ...` | `BOT_ADMIN` | 查看、增删或清空其他角色机器人 QQ，增删时可艾特机器人 |
 | `/role bot name ...` | `BOT_ADMIN` | 查看、增删、重置或清空名称识别关键词 |
-| `/role context [status\|compact\|clear]` | `BOT_ADMIN` | 查看、压缩或清空当前群的追加式模型上下文 |
+| `/role context [status\|compact\|clear]` | `BOT_ADMIN` | 查看实际 profile 窗口、全局/有效窗口和预算占用，或压缩、清空当前群上下文 |
 | `/role memory [页码]` | `BOT_ADMIN` | 以图片查看当前群短期记忆和长期记忆 |
 | `/role memory merge` | `BOT_ADMIN` | 手动整理合并当前群长期记忆，完成后反馈结果 |
 | `/role memory backup` | `BOT_ADMIN` | 备份全部群的短期、长期、永久记忆 |

@@ -20,7 +20,7 @@ MoBoxBot 角色扮演插件。插件读取 persona 文件，让角色以普通�
 | 待办与时间 | 用户待办、角色自身待办、完成与延后、提醒联动、时区时间计算 | [工具与工作区](../docs/roleplay/tools.md) |
 | 多角色部署 | 其他角色机器人 QQ、接话概率、连续往返限制、名称识别 | [多角色部署](../docs/roleplay/multi-role.md) |
 | 免打扰 | 群员自助加入名单，角色不再主动搭话，只回应主动叫到自己的消息 | [命令](../docs/roleplay/commands.md) |
-| 命令与配置 | 全部管理命令、配置项、默认性能、构建和升级 | [命令](../docs/roleplay/commands.md) / [配置与部署](../docs/roleplay/configuration.md) |
+| 命令与配置 | 全部管理命令、配置项、按群回复模型覆盖、默认性能、构建和升级 | [命令](../docs/roleplay/commands.md) / [配置与部署](../docs/roleplay/configuration.md) |
 
 ## 核心流程
 
@@ -134,6 +134,21 @@ flowchart LR
 - 生成层：生成纯文本回复和表达动作，不输出 Markdown 或思考过程。
 - 执行层：发送文本、引用、戳回去、提醒、表情包或生图等技能。
 - 回复复核与风格后处理：独立风格层已合并到复核层，统一处理角色口吻、AI 味、链接、长句简写、换行、分句和句号规则；任何心情都用换行代替句号，固定关系称呼由本地校验保护。
+
+## 按群回复模型
+
+管理员可以在群聊中使用 `/role model status`、`/role model set <profile>` 和 `/role model reset`
+为当前群单独选择角色回复模型。覆盖持久化在 `plugin_mbb_roleplay_group.replyProfile`，空字符串继承
+`config.aiProfile`；`set` 会通过 MBB-AI `status` 实时校验 profile、provider 和有效的
+`contextWindow`。该覆盖只影响当前群的主回复、
+同回合工具循环以及复用主回复链路的戳一戳回复，路由、复核、记忆/压缩、私聊、随机刻、提醒、
+生图回调和表情视觉仍使用各自原有 profile。
+
+每回合按 `min(全局窗口, profile.contextWindow)` 计算有效窗口，并贯穿动态资料、图片余量、压缩、
+最终请求和工具循环；工具超限时成对裁掉旧工具调用并保留最新配对，仍不足则无工具收尾。切换模型
+不会清空群聊历史；显式覆盖 profile 使用独立摘要和压缩游标，群聊 provider `sessionId` 同时按实际
+profile 隔离。切回原 profile 会恢复它的压缩状态和会话命名空间。已保存 profile 在运行时缺失、
+窗口无效时回退 `aiProfile` 并限频告警，不写回数据库，profile 恢复后自动继续生效。
 
 ## 提示词装配
 

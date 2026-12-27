@@ -30,7 +30,7 @@ public class RoleplayMemoryBackupService {
         try {
             File directory = backupDirectory();
             JSONObject root = new JSONObject(true);
-            root.put("version",8);
+            root.put("version",9);
             root.put("type","mbb-roleplay-memory-backup");
             root.put("createTime",System.currentTimeMillis());
             root.put("reason",service.safe(reason));
@@ -108,6 +108,8 @@ public class RoleplayMemoryBackupService {
             JSONArray member = root.getJSONArray("member");
             JSONArray friendMemory = root.getJSONArray("friendMemory");
             JSONObject conversationContext = root.getJSONObject("conversationContext");
+            JSONArray conversationProfileStates = conversationContext == null ? null
+                    : conversationContext.getJSONArray("profileStates");
             backupAllMemories("before-restore-"+name);
             service.storage().update("DELETE FROM `"+RoleplayService.MEMORY_TABLE+"`");
             service.storage().update("DELETE FROM `"+RoleplayService.STATE_TABLE+"`");
@@ -139,6 +141,8 @@ public class RoleplayMemoryBackupService {
             result.put("member",member == null ? 0 : member.size());
             result.put("friendMemory",friendMemory == null ? 0 : friendMemory.size());
             result.put("conversationContext",conversationSaved);
+            result.put("conversationProfileStates",conversationProfileStates == null
+                    ? 0 : conversationProfileStates.size());
             service.plugin().getLogger().sendInfo("[记忆] 已从 "+name+" 恢复记忆：短期 "+shortSaved
                     +" 条，结构化上下文 "+contextSaved+" 条，长期 "+longSaved+" 条，永久 "
                     +(globalMemory == null ? 0 : globalMemory.size())+" 条，好友 "

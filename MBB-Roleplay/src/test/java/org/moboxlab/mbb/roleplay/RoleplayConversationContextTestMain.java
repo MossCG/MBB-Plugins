@@ -34,6 +34,10 @@ public class RoleplayConversationContextTestMain {
                 || !RoleplayConversationContextService.shouldCompact(750000,1000000,0.75)) {
             throw new AssertionError("1M 窗口压缩阈值判断不正确");
         }
+        if (RoleplayConversationContextService.shouldCompact(5599,8000,0.70)
+                || !RoleplayConversationContextService.shouldCompact(5600,8000,0.70)) {
+            throw new AssertionError("8k 小窗口不得被旧的 40k 下限抬高");
+        }
         JSONArray duplicate = new JSONArray();
         duplicate.add("喜欢布丁");
         duplicate.add(" 喜欢布丁 ");

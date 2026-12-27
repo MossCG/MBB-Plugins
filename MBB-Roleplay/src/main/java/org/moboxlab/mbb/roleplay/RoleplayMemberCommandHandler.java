@@ -98,7 +98,10 @@ public class RoleplayMemberCommandHandler {
                     +"\n/role disable [群号]"
                     +"\n/role groups"
                     +"\n/role reload"
-                    +"\n/role config [repair]");
+                    +"\n/role config [repair]"
+                    +"\n/role model status"
+                    +"\n/role model set <profile>"
+                    +"\n/role model reset");
             return;
         }
         if ("quiet".equals(category)) {
@@ -148,6 +151,7 @@ public class RoleplayMemberCommandHandler {
             sender.sendMessage("角色与机器人："
                     +"\n/role persona [文件名]"
                     +"\n/role persona reset <文件名>"
+                    +"\n/role model [status|set <profile>|reset]"
                     +"\n/role bot [status|chance|max|qq|name] ..."
                     +"\n/role bot qq 的 QQ 参数可以用群聊艾特代替。");
             return;
