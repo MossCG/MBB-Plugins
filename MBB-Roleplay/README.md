@@ -150,6 +150,14 @@ flowchart LR
 profile 隔离。切回原 profile 会恢复它的压缩状态和会话命名空间。已保存 profile 在运行时缺失、
 窗口无效时回退 `aiProfile` 并限频告警，不写回数据库，profile 恢复后自动继续生效。
 
+## 按群回复复核
+
+管理员可用 `/role reply-review status|on|off` 为当前群单独关闭或重新开启回复复核层。该覆盖保存在
+`plugin_mbb_roleplay_group.replyReviewEnabled`，缺省跟随全局 `replyReviewEnable`。关闭后本群的
+普通回复、合批回复和戳一戳回复都不再发送复核 AI 请求，也不执行复核层改写；发送前的结构解析、
+去舞台化清洗、链接过滤、句号规范和最终分句仍作为安全与投递兜底保留。`/role review [now]`
+每日复盘、私聊和其他调用点不受此开关影响。
+
 ## 提示词装配
 
 系统提示词分两段拼装：可缓存前缀块按稳定性从高到低排在前面，动态块排在后面，这样服务端的前缀缓存才能尽量命中。

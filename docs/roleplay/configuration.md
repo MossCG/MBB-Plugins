@@ -468,6 +468,13 @@ profile 的摘要与游标。`contextToken` 和 provider `sessionId` 都包含�
 
 `replyReviewEnable` 默认 `true`。角色回复在发送前会经过 `RoleplayReplyReviewService` 统一复核和风格后处理：检查角色口吻、AI 味、总结腔、说教和重复；删除模型凭空生成的链接；单句超过 `replySegmentMaxChars` 时做压缩简写、换行或分成短句。复核返回合法 `rewrite` 时会使用改写文本，不再要求必须先低于 `replyReviewMinScore`。单条回复和合批段落默认都最多使用 5 行；分别由 `replyBeatMaxSegments` 和 `replyMaxSegments` 控制。`replyReviewProfile` 留空时使用 `aiProfile`。
 
+群管理员可用 `/role reply-review status|on|off` 为当前群覆盖 `replyReviewEnable`。覆盖保存在
+`plugin_mbb_roleplay_group.replyReviewEnabled`：`-1`（缺省）跟随全局，`1` 开启，`0` 关闭；
+显式群覆盖优先于全局配置，不同群互不影响。群关闭后 `RoleplayReplyReviewService` 在访问
+MBB-AI 前直接返回原文，不发送复核请求；发送前结构解析、去舞台化清洗、链接过滤、句号规范和
+行拆分作为本地安全/投递兜底继续保留。私聊不读取群覆盖，继续按全局配置执行。`/role review [now]`
+仍只表示每日复盘，不控制回复复核。
+
 任何心情下都不保留句号。复核和发送兜底都会把“。”转换成换行节拍；情绪只影响语气，不放宽标点规则。私聊同样不使用句号。
 
 `privateChatEnable` 控制私聊入口。准入规则是 owner 或机器人 QQ 好友，好友列表按
@@ -664,10 +671,10 @@ typing 状态不会取消已经开始的 AI，只有真实消息到达才会清�
 `config.yml` 中缺失的配置项会自动补全。角色文件仍只在文件不存在时释放；如果要应用新版内置示例 persona，可以执行 `/role persona reset <文件名>`，或手动合并 `persona-*.json`。
 
 按群回复模型覆盖会在插件启动时通过 `ensureColumn` 自动为 `plugin_mbb_roleplay_group` 补上
-`replyProfile TEXT NOT NULL DEFAULT ''`，并自动创建
+`replyProfile TEXT NOT NULL DEFAULT ''` 和 `replyReviewEnabled INTEGER NOT NULL DEFAULT -1`，并自动创建
 `plugin_mbb_roleplay_conversation_profile_state` 独立状态表；不需要手动迁移，也不提升
 `configVersion`。旧群行的空值自动按继承 `aiProfile` 处理，旧 channel 摘要与游标继续作为默认状态。
-新版记忆备份 `version=9` 会在 `conversationContext.profileStates` 保存覆盖 profile 状态；恢复旧备份
-没有该字段时只清空覆盖状态，不影响旧 channel 状态恢复。
+新版记忆备份 `version=10` 会在 `conversationContext.profileStates` 保存覆盖 profile 状态，并在
+`replyReviewOverrides` 保存群回复复核覆盖；恢复旧备份没有这些字段时不会清空现有群复核设置。
 
 情绪机制升级到配置结构版本 18 后，会自动创建 `plugin_mbb_roleplay_mood`、`plugin_mbb_roleplay_relation` 和 `plugin_mbb_roleplay_emotion_event` 三张表；黑名单机制会创建 `plugin_mbb_roleplay_blacklist`。免打扰名单会创建 `plugin_mbb_roleplay_quiet`，首次启用即自动建表，不需要迁移。旧记忆备份仍可恢复；包含 `emotion` 和 `blacklist` 字段的新备份会同时恢复情绪、用户关系和黑名单。该版本还会为已有关系表补齐小数累计字段，并自动迁移旧初始好感、每日变化上限和情绪分析单项上限。

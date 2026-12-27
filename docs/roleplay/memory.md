@@ -141,7 +141,7 @@ flowchart TD
 - 私聊图片与表情会先交给 `MBB-Vision` 生成描述，再进入私聊上下文；这与群聊共用识图开关和每小时限额。
 - 私聊模型可以在同一轮返回可选的 `memory` 字段，插件只把明确、长期有效的称呼、偏好、边界或相处方式写入 `visibility=private` 的记忆；群聊检索、记忆工具和长期记忆合并都只读取 `shared`，不会把私聊记忆带进群聊。
 - 好友长期记忆和普通私聊记忆是两层：前者是低频整理后的稳定关系档案，后者是模型在单轮可选的私有语义记忆。两者都不会进入其他用户的群聊资料。
-- 备份格式升级为 v8，包含统一大脑字段、`structuredContext`、`friendMemory` 和 `conversationContext`；旧备份仍可恢复，缺少新字段的旧备份会按原 `visibility` 推导访问范围，且不会清空现有好友档案或追加上下文。
+- 备份格式升级为 v10，包含统一大脑字段、`structuredContext`、`friendMemory`、`conversationContext` 和 `replyReviewOverrides`；旧备份仍可恢复，缺少新字段时按原兼容规则处理，不会清空未包含的群设置。
 
 ### 追加式会话上下文
 
@@ -276,6 +276,8 @@ brain_status
 - `globalMemory`：全局永久记忆
 - `emotion`：群级情绪、用户关系、用户级情绪原因和情绪事件流水
 - `blacklist`：按群用户黑名单和操作原因
+- `conversationContext`：追加式会话上下文及覆盖 profile 的独立压缩状态
+- `replyReviewOverrides`：按群保存的回复复核层显式覆盖
 
 恢复时先自动备份当前记忆，再用指定文件覆盖记忆和情绪关系状态。恢复操作仅 `OWNER` 可用。
 

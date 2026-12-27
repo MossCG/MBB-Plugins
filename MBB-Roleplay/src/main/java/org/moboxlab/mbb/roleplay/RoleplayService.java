@@ -107,6 +107,7 @@ public class RoleplayService {
     private final RoleplaySafetyService safetyService;
     private final RoleplayGroupStatusService groupStatusService;
     private final RoleplayGroupReplyProfileService groupReplyProfileService;
+    private final RoleplayGroupReplyReviewService groupReplyReviewService;
     private final RoleplayMessagePreprocessor messagePreprocessor;
     private final RoleplaySchemaService schemaService;
     private final RoleplayExecutorService executorService;
@@ -349,6 +350,7 @@ public class RoleplayService {
         this.safetyService = new RoleplaySafetyService(this);
         this.groupStatusService = new RoleplayGroupStatusService(this);
         this.groupReplyProfileService = new RoleplayGroupReplyProfileService(this);
+        this.groupReplyReviewService = new RoleplayGroupReplyReviewService(this);
         this.messagePreprocessor = new RoleplayMessagePreprocessor(this);
         this.schemaService = new RoleplaySchemaService(this);
         this.executorService = new RoleplayExecutorService(this);
@@ -401,18 +403,14 @@ public class RoleplayService {
         dailyReviewService.ensureTask();
         randomTickService.ensureTask();
         activityScheduler.ensureTask();
-        if (config.replyReviewEnable) {
-            plugin.getLogger().sendInfo("[角色] 回复风格、链接处理和长句分句已统一归入回复复核。");
-        } else {
-            plugin.getLogger().sendWarn("[角色] 回复复核已关闭；语义风格和链接清理不执行，"
-                    +"本地链接过滤与最终拆分仍作为发送兜底。");
-        }
+        logReplyReviewState();
     }
 
     public void reload(RoleplayConfig config,RoleplayPersona persona) {
         this.config = config;
         this.persona = persona;
         groupReplyProfileService.reload();
+        groupReplyReviewService.reload();
         reminderService.reload(config,persona);
         timeService.reload(config);
         globalMemoryService.reload(config);
@@ -441,6 +439,17 @@ public class RoleplayService {
         randomTickService.ensureTask();
         activityScheduler.reload(config);
         activityScheduler.ensureTask();
+        logReplyReviewState();
+    }
+
+    private void logReplyReviewState() {
+        if (config.replyReviewEnable) {
+            plugin.getLogger().sendInfo("[角色] 回复复核全局默认开启；群可用 /role reply-review off 单独关闭，"
+                    +"发送前本地安全兜底保留。");
+        } else {
+            plugin.getLogger().sendWarn("[角色] 回复复核全局默认关闭；群可用 /role reply-review on 单独开启，"
+                    +"发送前本地结构解析、去舞台化清洗与链接过滤仍保留。");
+        }
     }
 
     /**
@@ -843,6 +852,22 @@ public class RoleplayService {
 
     RoleplayGroupReplyProfileService groupReplyProfileService() {
         return groupReplyProfileService;
+    }
+
+    RoleplayGroupReplyReviewService groupReplyReviewService() {
+        return groupReplyReviewService;
+    }
+
+    boolean replyReviewEnabled(long groupID) {
+        return groupReplyReviewService.effectiveEnabled(groupID);
+    }
+
+    JSONObject groupReplyReviewStatus(long groupID) {
+        return groupReplyReviewService.status(groupID);
+    }
+
+    RoleplayGroupReplyReviewService.OperationResult setGroupReplyReview(long groupID,boolean enabled) {
+        return groupReplyReviewService.set(groupID,enabled);
     }
 
     String groupReplyProfile(long groupID) {

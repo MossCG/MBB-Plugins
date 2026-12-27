@@ -12,6 +12,10 @@ import java.util.List;
  * 发送前统一处理角色口吻、AI 味、链接、长句简写、换行和分句；低于阈值或需要调整时使用模型给出的改写。
  */
 public class RoleplayReplyReviewService {
+    interface ReviewSwitch {
+        boolean enabled(long groupID);
+    }
+
     public static class Result {
         public boolean pass;
         public int score = 100;
@@ -20,9 +24,20 @@ public class RoleplayReplyReviewService {
     }
 
     private final RoleplayService service;
+    private final ReviewSwitch reviewSwitch;
 
     public RoleplayReplyReviewService(RoleplayService service) {
+        this(service,new ReviewSwitch() {
+            @Override
+            public boolean enabled(long groupID) {
+                return service.groupReplyReviewService().effectiveEnabled(groupID);
+            }
+        });
+    }
+
+    RoleplayReplyReviewService(RoleplayService service,ReviewSwitch reviewSwitch) {
         this.service = service;
+        this.reviewSwitch = reviewSwitch;
     }
 
     public Result review(long groupID,long userID,String content,String reply,
@@ -35,7 +50,7 @@ public class RoleplayReplyReviewService {
                          RoleplayRouteDecision decision,int maxLines) {
         Result result = new Result();
         result.text = reply;
-        if (!service.config().replyReviewEnable || service.safe(reply).trim().isEmpty()) return result;
+        if (!reviewSwitch.enabled(groupID) || reply == null || reply.trim().isEmpty()) return result;
         PluginService ai = service.plugin().getServer().getPluginManager().getService("MBB-AI");
         if (ai == null) return result;
         try {

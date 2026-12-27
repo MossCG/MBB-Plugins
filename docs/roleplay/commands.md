@@ -34,6 +34,7 @@
 | `/role expression reject <ID>` | `BOT_ADMIN` | 拒绝表达候选 |
 | `/role expression clear` | `BOT_ADMIN` | 清空当前群表达候选 |
 | `/role review [now]` | `BOT_ADMIN` | 手动触发当前群每日复盘 |
+| `/role reply-review [status\|on\|off]` | `BOT_ADMIN` | 查看或切换当前群回复复核层；只影响本群，不影响 `/role review` 每日复盘 |
 | `/role attention [reset]` | `BOT_ADMIN` | 查看或重置当前群注意力 |
 | `/role trace [条数]` | `BOT_ADMIN` | 查看当前群最近的对话 trace，包含路由指向、技能、原因、回复和 token |
 | `/role tool stats` | `BOT_ADMIN` | 查看当前群工具调用统计 |
@@ -56,6 +57,8 @@
 `/role quiet add` 和 `/role quiet remove` 允许普通群员自助使用；`/role` 的其他子命令仍然需要 `BOT_ADMIN`。
 
 `/role model` 仅在群聊中可用，并且只操作发送命令的当前群。`status` 显示配置默认、群覆盖、实际生效 profile、各 profile 的 `contextWindow`、全局上限和有效窗口，不输出 MBB-AI 的 `baseUrl`、Token 或 API Key。显式覆盖必须先有足够且有效的 `contextWindow`；默认继承 profile 未知窗口时继续沿用全局上限。切换模型不会清空群聊历史和原始消息；显式覆盖 profile 使用独立摘要/压缩游标，provider 会话按实际生效 profile 隔离，切回原 profile 会恢复其游标和会话命名空间。
+
+`/role reply-review` 仅在群聊中可用，并且只操作当前群。`status` 同时显示全局配置、本群覆盖、实际状态和来源；`on` / `off` 写入本群覆盖。关闭后，本群回复不再发送复核 AI 请求或执行复核层改写，但结构解析、去舞台化清洗、链接过滤、句号规范化和最终分句等发送前本地兜底仍保留。`/role review [now]` 仍是每日复盘命令，与本命令互不影响。
 
 | `/role member [QQ\|@群友]` | `BOT_ADMIN` | 查看角色对某个群员的个人印象，不填参数则看自己 |
 | `/role member clear <QQ\|@群友>` | `BOT_ADMIN` | 清空对某个群员的个人印象 |

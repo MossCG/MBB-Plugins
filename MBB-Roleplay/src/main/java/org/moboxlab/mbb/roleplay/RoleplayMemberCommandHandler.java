@@ -171,6 +171,7 @@ public class RoleplayMemberCommandHandler {
                     +"\n/role expression clear"
                     +"\n/role attention [reset]"
                     +"\n/role trace [条数]"
+                    +"\n/role reply-review [status|on|off]  按本群开关回复复核层"
                     +"\n/role eval [list|run <id|all>]");
             return;
         }

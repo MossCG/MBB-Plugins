@@ -375,7 +375,7 @@ styleProactiveEnable: false
 styleFailureThreshold: 2
 #旧独立风格层熔断配置，已不再使用
 styleFailureCooldownSecond: 600
-#是否在发送前复核角色回复，并统一处理风格、链接和长句分句
+#是否在发送前复核角色回复；这是全局默认，当前群可用 /role reply-review on|off 单独覆盖
 replyReviewEnable: true
 #复核使用的模型配置名，留空使用 aiProfile
 replyReviewProfile: ""

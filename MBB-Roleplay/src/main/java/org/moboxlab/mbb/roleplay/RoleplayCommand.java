@@ -33,6 +33,7 @@ public class RoleplayCommand extends BotCommand {
     private final RoleplayBotCommandHandler roleplayBotCommandHandler;
     private final RoleplayTrainCommandHandler roleplayTrainCommandHandler;
     private final RoleplayModelCommandHandler roleplayModelCommandHandler;
+    private final RoleplayReplyReviewCommandHandler roleplayReplyReviewCommandHandler;
 
     RoleplayService service() {
         return service;
@@ -54,6 +55,7 @@ public class RoleplayCommand extends BotCommand {
         this.roleplayBotCommandHandler = new RoleplayBotCommandHandler(this);
         this.roleplayTrainCommandHandler = new RoleplayTrainCommandHandler(this);
         this.roleplayModelCommandHandler = new RoleplayModelCommandHandler(this);
+        this.roleplayReplyReviewCommandHandler = new RoleplayReplyReviewCommandHandler(this);
     }
 
     @Override
@@ -87,6 +89,7 @@ public class RoleplayCommand extends BotCommand {
                 "/role random",
                 "/role context [status|compact|clear]",
                 "/role model [status|set <profile>|reset]",
+                "/role reply-review [status|on|off]",
                 "/role quiet add|remove");
     }
 
@@ -103,6 +106,10 @@ public class RoleplayCommand extends BotCommand {
         }
         if (!sender.hasPermission(CommandPermission.BOT_ADMIN)) {
             sender.sendMessage("管理角色扮演插件需要机器人管理员权限。");
+            return true;
+        }
+        if ("reply-review".equals(action)) {
+            handleReplyReview(sender,args);
             return true;
         }
         if ("model".equals(action)) {
@@ -327,7 +334,7 @@ public class RoleplayCommand extends BotCommand {
             sender.sendMessage(changed ? "角色设定已切换："+args[2] : "切换失败，请检查文件名是否存在。");
             return true;
         }
-        sender.sendMessage("用法：/role status | random | context | model | enable/disable | groups | reload | memory | forget | persona");
+        sender.sendMessage("用法：/role status | random | context | model | reply-review | enable/disable | groups | reload | memory | forget | persona");
         return true;
     }
 
@@ -436,6 +443,10 @@ public class RoleplayCommand extends BotCommand {
 
     private void handleModel(CommandSender sender,String[] args) {
         roleplayModelCommandHandler.handleModel(sender,args);
+    }
+
+    private void handleReplyReview(CommandSender sender,String[] args) {
+        roleplayReplyReviewCommandHandler.handleReplyReview(sender,args);
     }
 
     private void handleBot(CommandSender sender,String[] args) {

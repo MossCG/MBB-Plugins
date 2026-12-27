@@ -250,6 +250,13 @@ promptTotalChars: 120000
 必须原样保留，否则本地校验会丢弃改写结果。发送层仍保留链接过滤和最终拆分的本地兜底。
 任何心情下句号都会转换成换行节拍；情绪只影响语气，不放宽句号规则。
 
+群管理员可用 `/role reply-review status|on|off` 为当前群覆盖全局 `replyReviewEnable`。
+群开关在 `RoleplayReplyReviewService` 中央入口判断：关闭时在访问 MBB-AI 前直接返回原文，
+普通群回复、合批回复和戳一戳都不会再发送复核 AI 请求。`RoleplayReplyDraft` 结构解析、
+`RoleplayReplySanitizer` 去舞台化清洗和 `RoleplayMessageSender` 的本地链接过滤、句号规范化、
+最终拆分仍作为非风格安全与投递兜底执行。该开关不改变每日复盘 `/role review [now]`，也不影响
+私聊、路由、记忆、工具、表情视觉和生图调用。
+
 ```yaml
 replyReviewEnable: true
 replyReviewProfile: ""

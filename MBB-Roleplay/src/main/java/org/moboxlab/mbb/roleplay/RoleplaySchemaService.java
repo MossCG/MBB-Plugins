@@ -1,6 +1,8 @@
 package org.moboxlab.mbb.roleplay;
 
 import com.alibaba.fastjson.JSONObject;
+import org.moboxlab.moboxbot.API.Storage.StorageService;
+
 import java.util.List;
 
 /**
@@ -91,6 +93,7 @@ public class RoleplaySchemaService {
                 + "`enabled` INTEGER NOT NULL DEFAULT 0,"
                 + "`contextToken` TEXT NOT NULL DEFAULT '',"
                 + "`replyProfile` TEXT NOT NULL DEFAULT '',"
+                + "`replyReviewEnabled` INTEGER NOT NULL DEFAULT -1,"
                 + "`updateTime` INTEGER NOT NULL DEFAULT 0"
                 + ")");
         service.storage().update("CREATE TABLE IF NOT EXISTS `"+RoleplayService.CONTEXT_TABLE+"` ("
@@ -115,6 +118,7 @@ public class RoleplaySchemaService {
                 System.currentTimeMillis() - Math.max(1,service.config().topicFatigueKeepHours) * 3600000L);
         ensureColumn(RoleplayService.GROUP_TABLE,"contextToken","TEXT NOT NULL DEFAULT ''");
         ensureColumn(RoleplayService.GROUP_TABLE,"replyProfile","TEXT NOT NULL DEFAULT ''");
+        ensureColumn(RoleplayService.GROUP_TABLE,"replyReviewEnabled","INTEGER NOT NULL DEFAULT -1");
         service.storage().update("CREATE INDEX IF NOT EXISTS `idx_plugin_mbb_roleplay_msg_group` ON `"+RoleplayService.MSG_TABLE+"` (`groupID`,`messageTime`)");
         service.storage().update("CREATE INDEX IF NOT EXISTS `idx_plugin_mbb_roleplay_memory_scope` "
                 + "ON `"+RoleplayService.MEMORY_TABLE+"` (`scopeType`,`memoryStatus`,`updateTime`)");
@@ -125,12 +129,17 @@ public class RoleplaySchemaService {
     }
 
     void ensureColumn(String table,String column,String definition) {
-        List<JSONObject> columns = service.storage().query("PRAGMA table_info(`"+table+"`)");
+        ensureColumn(service.storage(),table,column,definition);
+    }
+
+    static void ensureColumn(StorageService storage,String table,String column,String definition) {
+        List<JSONObject> columns = storage.query("PRAGMA table_info(`"+table+"`)");
         if (columns != null) {
             for (JSONObject item : columns) {
-                if (column.equalsIgnoreCase(service.safe(item.getString("name")))) return;
+                String name = item.getString("name");
+                if (column.equalsIgnoreCase(name == null ? "" : name)) return;
             }
         }
-        service.storage().update("ALTER TABLE `"+table+"` ADD COLUMN `"+column+"` "+definition);
+        storage.update("ALTER TABLE `"+table+"` ADD COLUMN `"+column+"` "+definition);
     }
 }
