@@ -68,33 +68,58 @@ public class AIConfig {
             for (String key : profiles.keySet()) {
                 JSONObject json = profiles.getJSONObject(key);
                 if (json == null) continue;
-                AIProfile profile = new AIProfile();
-                profile.name = key;
-                profile.provider = json.getString("provider") == null ? "openai" : json.getString("provider");
-                profile.baseUrl = json.getString("baseUrl") == null ? "" : json.getString("baseUrl").trim();
-                profile.apiKey = json.getString("apiKey") == null ? "" : json.getString("apiKey").trim();
-                profile.model = json.getString("model") == null ? "" : json.getString("model").trim();
-                profile.temperature = json.getDoubleValue("temperature");
-                if (json.get("temperature") == null) profile.temperature = 0.7;
-                profile.maxTokens = json.getIntValue("maxTokens");
-                if (profile.maxTokens <= 0) profile.maxTokens = 1024;
-                profile.timeoutSeconds = json.getIntValue("timeoutSeconds");
-                if (profile.timeoutSeconds <= 0) profile.timeoutSeconds = 60;
-                profile.reasoningEffort = json.getString("reasoningEffort") == null
-                        ? "" : json.getString("reasoningEffort").trim();
-                profile.insecureTls = json.getBooleanValue("insecureTls");
-                JSONObject headers = json.getJSONObject("headers");
-                if (headers != null) {
-                    for (String header : headers.keySet()) {
-                        String value = headers.getString(header);
-                        if (header == null || header.trim().isEmpty() || value == null) continue;
-                        profile.headers.put(header.trim(),value);
-                    }
-                }
-                profileMap.put(key,profile);
+                profileMap.put(key,parseProfile(key,json));
             }
         } catch (Exception e) {
             plugin.getLogger().sendWarn("读取 profiles.json 失败："+e.getMessage());
+        }
+    }
+
+    static AIProfile parseProfile(String name,JSONObject json) {
+        AIProfile profile = new AIProfile();
+        profile.name = name;
+        profile.provider = json.getString("provider") == null ? "openai" : json.getString("provider");
+        profile.baseUrl = json.getString("baseUrl") == null ? "" : json.getString("baseUrl").trim();
+        profile.apiKey = json.getString("apiKey") == null ? "" : json.getString("apiKey").trim();
+        profile.model = json.getString("model") == null ? "" : json.getString("model").trim();
+        profile.temperature = json.getDoubleValue("temperature");
+        if (json.get("temperature") == null) profile.temperature = 0.7;
+        profile.maxTokens = json.getIntValue("maxTokens");
+        if (profile.maxTokens <= 0) profile.maxTokens = 1024;
+        profile.contextWindow = parseContextWindow(json.get("contextWindow"));
+        profile.timeoutSeconds = json.getIntValue("timeoutSeconds");
+        if (profile.timeoutSeconds <= 0) profile.timeoutSeconds = 60;
+        profile.reasoningEffort = json.getString("reasoningEffort") == null
+                ? "" : json.getString("reasoningEffort").trim();
+        profile.insecureTls = json.getBooleanValue("insecureTls");
+        JSONObject headers = json.getJSONObject("headers");
+        if (headers != null) {
+            for (String header : headers.keySet()) {
+                String value = headers.getString(header);
+                if (header == null || header.trim().isEmpty() || value == null) continue;
+                profile.headers.put(header.trim(),value);
+            }
+        }
+        return profile;
+    }
+
+    static int parseContextWindow(Object value) {
+        if (value == null || value instanceof Boolean) return 0;
+        try {
+            long parsed;
+            if (value instanceof Number) {
+                double number = ((Number)value).doubleValue();
+                if (Double.isNaN(number) || Double.isInfinite(number)
+                        || number != Math.rint(number)) return 0;
+                parsed = ((Number)value).longValue();
+            } else {
+                String text = String.valueOf(value).trim();
+                if (text.isEmpty()) return 0;
+                parsed = Long.parseLong(text);
+            }
+            return parsed > 0L && parsed <= Integer.MAX_VALUE ? (int)parsed : 0;
+        } catch (Exception e) {
+            return 0;
         }
     }
 }

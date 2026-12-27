@@ -14,6 +14,8 @@ public class AIProfile {
     public String model = "";
     public double temperature = 0.7;
     public int maxTokens = 1024;
+    /** 模型总上下文窗口（Token）；0 表示未知，与输出上限 maxTokens 无关 */
+    public int contextWindow = 0;
     public int timeoutSeconds = 60;
     /** 思考强度，留空表示不向接口发送该字段 */
     public String reasoningEffort = "";

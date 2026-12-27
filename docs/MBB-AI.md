@@ -34,6 +34,9 @@ JSONObject result = service.call("chat",params);
 | `usage` | 查看请求、Token、耗时和趋势统计 |
 | `reload` | 重载 AI 配置 |
 
+`status` 的 `profiles` 每项包含 `name / provider / model / contextWindow / baseUrl`；
+`contextWindow` 始终是整数，`0` 表示 profile 未声明或声明无效。
+
 ### 原生工具调用
 
 `chat` 参数可以透传 OpenAI 兼容工具协议：
@@ -80,6 +83,7 @@ logRequestContent: false
       "model": "deepseek-v4.1-flash",
       "temperature": 0.7,
       "maxTokens": 1024,
+      "contextWindow": 1000000,
       "timeoutSeconds": 60,
       "reasoningEffort": "",
       "insecureTls": false,
@@ -104,6 +108,8 @@ logRequestContent: false
 
 `timeoutSeconds` 是 profile 的默认请求超时时间。调用方也可以在 `chat` 参数里单独传 `timeoutSeconds` 覆盖，适合记忆整理、长上下文总结这类耗时明显更长的请求；单次覆盖范围是 1 到 600 秒。调用方还可以传 `retryCount` 覆盖 `config.yml` 的默认重试次数，范围是 0 到 3；长耗时记忆整理建议传 `0`，避免超时后再等一整轮重试。
 
+`contextWindow` 是可选的模型总上下文窗口，单位为 Token；`0` 或缺失表示未知，负数、小数和非数字会安全回退为 `0`。它与只控制本次输出上限的 `maxTokens` 不同。`MBB-AI` 会在 `status` 的每个 profile 中返回该整数供调用方做预算，但不会自行截断任意调用方的 `messages`。
+
 `insecureTls` 默认 `false`。置为 `true` 后跳过 HTTPS 证书链和主机名校验，只用于自建网关、TLS 拦截代理或证书与域名不匹配的服务器环境。遇到 `No name matching <域名> found` 这类报错时，优先改用证书实际覆盖的域名；确实没有别的办法再打开它，因为它会让中间人攻击无法被发现。
 
 不要把真实密钥提交到仓库。
@@ -120,6 +126,7 @@ logRequestContent: false
   "model": "Qwen3-1.7B",
   "temperature": 0.7,
   "maxTokens": 256,
+  "contextWindow": 32768,
   "timeoutSeconds": 180,
   "reasoningEffort": "",
   "insecureTls": false,
@@ -139,6 +146,7 @@ logRequestContent: false
 | `model` | `Qwen3-1.7B` | 和 MBB-Model 实际加载的目录名一致，方便日志辨认 |
 | `temperature` | `0.7` | 风格改写要稳定，比默认的 0.9 低 |
 | `maxTokens` | `256` | 只改写一两句话，1024 纯属浪费 |
+| `contextWindow` | `32768` | 明确告诉调用方模型总上下文窗口；`MBB-Roleplay` 会据此收缩压缩阈值，而不是把输出上限当窗口 |
 | `timeoutSeconds` | `180` | 首次调用要加载模型（约 23 秒），训练期间推理也会变慢 |
 | `reasoningEffort` | `""` | Qwen3 的思考模式在服务端已经关掉，这里不要再发这个字段 |
 

@@ -246,15 +246,21 @@ public class AIService implements PluginService {
         JSONArray profiles = new JSONArray();
         for (String name : config.getProfileNames()) {
             AIProfile profile = config.getProfile(name);
-            JSONObject item = new JSONObject(true);
-            item.put("name",name);
-            item.put("provider",profile.provider);
-            item.put("model",profile.model);
-            item.put("baseUrl",profile.baseUrl);
-            profiles.add(item);
+            profiles.add(profileStatus(profile));
         }
         result.put("profiles",profiles);
         return result;
+    }
+
+    static JSONObject profileStatus(AIProfile profile) {
+        JSONObject item = new JSONObject(true);
+        if (profile == null) return item;
+        item.put("name",profile.name);
+        item.put("provider",profile.provider);
+        item.put("model",profile.model);
+        item.put("contextWindow",Math.max(0,profile.contextWindow));
+        item.put("baseUrl",profile.baseUrl);
+        return item;
     }
 
     private JSONObject usage(JSONObject params) {

@@ -63,6 +63,7 @@ public class AIImageRenderer {
                     JSONObject profile = profiles.getJSONObject(i);
                     String text = safe(profile.getString("name"))
                             +" | "+safe(profile.getString("model"))
+                            +" | 上下文 "+formatContextWindow(profile.getIntValue("contextWindow"))
                             +" | "+safe(profile.getString("baseUrl"));
                     drawText(graphics,fitText(graphics,text,WIDTH - PADDING * 2 - 40),
                             PADDING + 20,lineY,new Color(68,64,60),Font.BOLD,17);
@@ -351,6 +352,13 @@ public class AIImageRenderer {
 
     private static String formatMillion(long value) {
         return String.format(Locale.US,"%.1fM",value / 1_000_000.0);
+    }
+
+    private static String formatContextWindow(int value) {
+        if (value <= 0) return "未知";
+        if (value >= 1_000_000) return formatMillion(value);
+        if (value >= 1000 && value % 1000 == 0) return (value / 1000)+"K";
+        return String.valueOf(value);
     }
 
     private static double cacheRate(JSONArray daily) {
