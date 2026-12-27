@@ -219,6 +219,17 @@ promptTotalChars: 120000
 `tool_search` 命中后，下一步请求增量加入新 schema，已加载工具不重排，消息历史仍按同一份
 追加式上下文延续，避免为了工具定义重建整个对话前缀。
 
+**固定规则模板**：群聊 `stableRulesText()` 不再由 Java 字符串拼接，而以数据目录
+`system-prompt.json` 为运行时真源。`RoleplayPlugin.onLoad` 和 `reloadRoleplay` 在文件缺失时从 JAR
+释放默认模板，已存在的用户文件不覆盖；`RoleplayService.reload` 调用
+`RoleplayPromptAssembler.reload()` 重新读盘并替换不可变内存模板。模板结构为 `sections[].title` 加
+逐行 `lines`，渲染时替换 `{{INITIAL_AFFINITY}}`、`{{REPLY_SEGMENT_MAX_CHARS}}` 和
+`{{KNOWLEDGE_ANSWER_RULE}}`；最后一项按学生档案库开关生成两套文案。文件缺失、JSON 解析失败、
+结构无效或 `sections` 为空时，加载器记录中文 warn 并回退 JAR 默认；JAR 默认也损坏时启用最小安全模板。
+装载后每回合只在内存中渲染，`stablePromptVersion()` 对实际稳定系统提示词计算指纹，因此修改 JSON 并
+reload 会立即改变后续请求的前缀版本。动态资料、persona、工具能力索引、本轮指令、关系情绪、当前消息和
+输出格式仍由 `RoleplayPromptAssembler` 装配，不写入该 JSON。
+
 角色自己的 persona、主回复和私聊规则默认使用第一人称“我”；爱丽丝的 `speechStyle` 明确保留第三人称自称。追加式历史只保存 user / assistant / tool；
 即使旧表里存在 system 记录，也会在装配请求时被过滤。当前稳定前缀每轮重新注入，因此 persona
 或提示词修改后，旧群聊和旧私聊在下一轮立即使用新版本，不需要清空会话。

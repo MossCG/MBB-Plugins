@@ -167,6 +167,14 @@ profile 隔离。切回原 profile 会恢复它的压缩状态和会话命名空
 系统提示词分两段拼装：可缓存前缀块按稳定性从高到低排在前面，动态块排在后面，这样服务端的前缀缓存才能尽量命中。
 角色自己的 persona、主回复和私聊规则默认使用第一人称“我”；爱丽丝的台词保留“爱丽丝明白了”这类第三人称自称。路由、复核、记忆整理等辅助模型提示仍使用任务说明口吻。
 
+群聊固定规则外置在运行目录 `plugins/MBB-Roleplay/system-prompt.json`。插件启动时只在文件不存在时从
+JAR 释放默认模板，已有修改绝不覆盖；修改后执行 `/role reload` 会重新读盘并替换内存模板，无需重构建。
+JSON 用 `sections[].title` 与 `sections[].lines` 逐行表达当前 15 个固定分区，保留
+`{{INITIAL_AFFINITY}}`、`{{REPLY_SEGMENT_MAX_CHARS}}`、`{{KNOWLEDGE_ANSWER_RULE}}` 三个占位符。
+文件缺失、JSON 损坏、结构无效或 `sections` 为空时会输出中文告警并回退 JAR 默认模板。模板装载后
+每回合只在内存中渲染，`stablePromptVersion()` 基于实际渲染结果生成指纹；动态资料、persona、工具能力索引、
+本轮指令、关系情绪、当前消息和输出格式仍由代码装配。
+
 ```mermaid
 flowchart TB
     subgraph PREFIX["可缓存前缀块（稳定性从高到低）"]
@@ -194,7 +202,7 @@ flowchart TB
 - 首轮只发送核心 `tools` schema；`tool_search` 命中后，下一步请求增量加入新 schema，已加载工具不重排，消息历史继续沿用同一份追加式上下文。
 - 稳定规则、工具协议、动态指令、关系情绪、当前消息、私聊和复核提示词都按功能标题和空行分区，只限制单条长度上限，不设最低字数。
 - 完整清单、每个资料 id 的优先级与字符上限见 [回复架构](../docs/roleplay/architecture.md)。
-- 可人工编辑的完整提示词模板维护在 `D:\CodeX\Projects\MBB-Persona\prompts\mbb-roleplay-system.md`。
+- 完整审阅参考维护在 `D:\CodeX\Projects\MBB-Persona\prompts\mbb-roleplay-system.md`；运行时可改模板以 `plugins/MBB-Roleplay/system-prompt.json` 为准。
 
 ## 插件协作
 

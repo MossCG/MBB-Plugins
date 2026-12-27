@@ -189,6 +189,13 @@ profile 隔离。切回原 profile 会恢复它的压缩状态和会话命名空
 
 系统提示词按稳定性排序：persona、规则、工具分类和输出格式放在前缀，情绪、记忆、工具结果、最近群聊和当前消息依次靠后。
 
+群聊固定规则保存在数据目录的 `system-prompt.json`，与 `persona-*.json` 同级。插件首次加载时只在该文件
+不存在时释放 JAR 默认模板，已有文件不会覆盖；执行 `/role reload` 或重载插件会重新读取磁盘文件、
+替换内存模板并更新稳定提示词指纹。模板使用 `sections` 数组和逐行 `lines`，保留
+`{{INITIAL_AFFINITY}}`、`{{REPLY_SEGMENT_MAX_CHARS}}`、`{{KNOWLEDGE_ANSWER_RULE}}` 占位符。
+文件缺失、JSON 解析失败、结构无效或 `sections` 为空时记录明确中文告警并回退 JAR 默认模板，不影响启动和回复。
+每回合只渲染内存模板，不重复读盘；动态资料、persona、工具能力索引、本轮指令和输出格式仍由代码拼接。
+
 ```mermaid
 flowchart TB
     subgraph PREFIX["稳定前缀"]
@@ -213,7 +220,7 @@ flowchart TB
 - 首轮只发送核心 `tools` schema；`tool_search` 命中后，下一步请求增量加入新 schema，已加载工具不重排，消息历史继续沿用同一份追加式上下文。
 - 群聊、工具、动态状态、当前消息、私聊和复核提示词均按功能标题与空行分区；回复只设单条上限，不设最低字数。
 - 各资料保留单项上限；关闭 `contextHardLimitEnable` 只关闭总硬预算，不等于无限。
-- 可人工编辑的完整提示词模板维护在 `D:\CodeX\Projects\MBB-Persona\prompts\mbb-roleplay-system.md`。
+- `MBB-Persona/prompts/mbb-roleplay-system.md` 是可读审阅参考；实际运行时修改 `system-prompt.json`，执行 `/role reload` 即可生效。
 - 当前消息放在用户消息最后，最近群聊只作为背景，降低模型回复旧消息的概率。
 - 完整清单、每个资料 id 的优先级与字符上限见 [回复架构](roleplay/architecture.md)。
 

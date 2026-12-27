@@ -24,7 +24,8 @@ public class RoleplayNaturalChatPromptTestMain {
                 || rules.contains("你一条回复") || humor.contains("你先判断")) {
             throw new AssertionError("聊天规则必须使用第一人称角色视角");
         }
-        String stableRules = RoleplayPromptAssembler.stableRulesText(new RoleplayConfig(),true);
+        String stableRules = RoleplaySystemPromptTemplate.bundled()
+                .render(new RoleplayConfig(),true);
         String externalRules = RoleplayPromptAssembler.externalContentRuleText();
         if (stableRules.contains("亲密内容只用含蓄和留白带过")
                 || stableRules.contains("不展开具体过程")) {

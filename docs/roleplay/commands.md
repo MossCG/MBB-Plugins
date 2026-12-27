@@ -11,7 +11,7 @@
 | `/role enable [群号]` | `BOT_ADMIN` | 开启当前群或指定群 |
 | `/role disable [群号]` | `BOT_ADMIN` | 关闭当前群或指定群 |
 | `/role groups` | `BOT_ADMIN` | 查看已开启群 |
-| `/role reload` | `BOT_ADMIN` | 重载角色设定和配置 |
+| `/role reload` | `BOT_ADMIN` | 重载角色设定、配置和 `system-prompt.json` 固定系统提示词模板 |
 | `/role config` | `BOT_ADMIN` | 查看配置文件与补全状态 |
 | `/role config repair` | `BOT_ADMIN` | 手动补全缺失配置项 |
 | `/role model status` | `BOT_ADMIN` | 查看配置默认、当前群覆盖、实际生效 profile、窗口、作用范围和 MBB-AI 可用 profile 名称 |

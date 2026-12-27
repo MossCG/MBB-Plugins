@@ -38,6 +38,33 @@ persona 支持任意作品角色或原创角色，常用字段包括：
 /role persona reset <文件名>
 ```
 
+## 固定系统提示词 JSON
+
+数据目录中的 `system-prompt.json` 与 `persona-*.json` 同级，承载群聊固定规则的全部普通段落。默认结构如下：
+
+```json
+{
+  "version": 1,
+  "description": "MBB-Roleplay 群聊固定系统提示词模板",
+  "sections": [
+    {
+      "title": "【身份关系】",
+      "lines": [
+        "botOwner 在我的身份关系里固定是妈妈，这个关系与群权限、昵称和是否在场无关。"
+      ]
+    }
+  ]
+}
+```
+
+- 插件首次启动时仅在文件不存在时从 JAR 释放默认模板；已有文件绝不覆盖。
+- 修改后执行 `/role reload` 或重载插件，会重新读盘并更新内存模板及 `stablePromptVersion()` 指纹，无需重构建。
+- 必须保留 `{{INITIAL_AFFINITY}}`、`{{REPLY_SEGMENT_MAX_CHARS}}`、`{{KNOWLEDGE_ANSWER_RULE}}` 占位符。
+  最后一个占位符会按学生档案库是否启用渲染对应文案。
+- `sections` 必须是非空数组，每项都要有非空 `title` 和非空字符串 `lines` 数组，不能重复标题。
+- 文件缺失、JSON 解析失败、结构无效或 `sections` 为空时会记录明确中文 warn 并回退 JAR 默认模板。
+- 每回合只渲染内存模板，不反复读盘。persona、动态资料、工具能力索引、本轮指令、关系情绪、当前消息和输出格式仍由代码装配。
+
 
 ## 依赖
 

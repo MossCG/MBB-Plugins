@@ -409,6 +409,7 @@ public class RoleplayService {
     public void reload(RoleplayConfig config,RoleplayPersona persona) {
         this.config = config;
         this.persona = persona;
+        promptAssembler.reload();
         groupReplyProfileService.reload();
         groupReplyReviewService.reload();
         reminderService.reload(config,persona);

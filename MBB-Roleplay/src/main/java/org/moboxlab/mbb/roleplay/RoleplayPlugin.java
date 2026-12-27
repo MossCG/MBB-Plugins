@@ -30,6 +30,7 @@ public class RoleplayPlugin extends Plugin {
             getLogger().sendInfo("Roleplay 配置已自动补全或迁移 "+repaired+" 项。");
         }
         saveDefaultPersonas();
+        saveDefaultSystemPrompt();
         saveDefaultResource("network-slangs.json");
         saveDefaultKnowledge();
         roleplayConfig = RoleplayConfig.load(this);
@@ -61,6 +62,7 @@ public class RoleplayPlugin extends Plugin {
     }
 
     public void reloadRoleplay() {
+        saveDefaultSystemPrompt();
         saveDefaultResource("network-slangs.json");
         int repaired = RoleplayConfigMigrator.ensure(this);
         if (repaired > 0) {
@@ -200,6 +202,18 @@ public class RoleplayPlugin extends Plugin {
             } catch (Exception e) {
                 getLogger().sendException(e);
             }
+        }
+    }
+
+    private void saveDefaultSystemPrompt() {
+        RoleplaySystemPromptTemplate.ReleaseResult result =
+                RoleplaySystemPromptTemplate.ensureRuntimeFile(new File(getDataFolder()));
+        if (result.created) {
+            getLogger().sendInfo("已释放固定系统提示词模板："+result.path
+                    +"；修改后执行 /role reload 即可重新加载。");
+        }
+        if (!result.warning.isEmpty()) {
+            getLogger().sendWarn(result.warning);
         }
     }
 
