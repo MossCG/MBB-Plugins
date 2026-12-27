@@ -17,7 +17,7 @@ MoBoxBot 角色扮演插件。插件读取 persona 文件，让角色以普通�
 | 技能与外部插件 | 提醒、识图、表情包、ComfyUI 生图、戳回去 | [技能与集成](roleplay/integrations.md) |
 | 多角色部署 | 其他角色机器人 QQ、接话概率、连续往返限制、名称识别 | [多角色部署](roleplay/multi-role.md) |
 | 免打扰 | 群员自助加入名单，角色不再主动搭话，只回应主动叫到自己的消息 | [命令](roleplay/commands.md) |
-| 命令与配置 | 全部管理命令、配置项、按群回复模型覆盖、默认性能、构建和升级 | [命令](roleplay/commands.md) / [配置与部署](roleplay/configuration.md) |
+| 命令与配置 | 全部管理命令、配置项、按群文本推理模型覆盖、默认性能、构建和升级 | [命令](roleplay/commands.md) / [配置与部署](roleplay/configuration.md) |
 | 训练语料采集 | `/role learn` 把任意群消息和前后文存成训练样本，供后续微调使用 | [技能与集成](roleplay/integrations.md) |
 | 本地模型实验 | `/role train` 仍可把群消息导出成 ShareGPT 交给本地 MBB-Model 训练；独立风格层已合并到回复复核，训练能力保留供后续评估 | [技能与集成](roleplay/integrations.md) |
 | 工具与工作区 | 按需加载原生工具、QQ 工具、表情包主动收藏、图片导入与媒体索引、结构化笔记、草稿归档、多轮检索、私有工作区版本/回收站、工具回合恢复 | [工具与工作区](roleplay/tools.md) |
@@ -159,20 +159,23 @@ flowchart LR
 - 执行层：发送文本、引用、工具结果和旧技能动作。
 - 回复复核与风格后处理：独立风格层已合并到复核层，统一处理角色口吻、AI 味、链接、长句简写、换行、分句和句号规则；任何心情都用换行代替句号，固定关系称呼由本地校验保护。
 
-## 按群回复模型
+## 按群文本推理模型
 
 管理员可以在群聊中使用 `/role model status`、`/role model set <profile>` 和 `/role model reset`
-为当前群单独选择角色回复模型。覆盖持久化在 `plugin_mbb_roleplay_group.replyProfile`，空字符串继承
-`config.aiProfile`；`set` 会通过 MBB-AI `status` 实时校验 profile、provider 和有效的
-`contextWindow`。该覆盖只影响当前群的主回复、
-同回合工具循环以及复用主回复链路的戳一戳回复，路由、复核、记忆/压缩、私聊、随机刻、提醒、
-生图回调和表情视觉仍使用各自原有 profile。
+为当前群切换文本推理模型。覆盖持久化在 `plugin_mbb_roleplay_group.replyProfile`，空字符串继承
+各调用点原有专用 profile 和 `config.aiProfile`；`set` 会通过 MBB-AI `status` 实时校验 profile、
+provider 和有效的 `contextWindow`。显式覆盖生效时，该群的路由、主回复与工具循环、戳一戳、回复复核、
+上下文压缩、群记忆整理/合并、每日复盘、情绪分析、表达审核、含群候选时的随机刻决策与群内容、群提醒和生图文案
+统一使用实际生效 profile；没有显式覆盖时仍使用原有专用配置。无群候选的 Qzone 随机刻、私聊、
+好友记忆与好友申请、全局永久记忆维护和评测保持原逻辑；图片理解、表情视觉选择和向量调用保持独立
+profile，不会被群文本模型覆盖。
 
 每回合按 `min(全局窗口, profile.contextWindow)` 计算有效窗口，并贯穿动态资料、图片余量、压缩、
 最终请求和工具循环；工具超限时成对裁掉旧工具调用并保留最新配对，仍不足则无工具收尾。切换模型
 不会清空群聊历史；显式覆盖 profile 使用独立摘要和压缩游标，群聊 provider `sessionId` 同时按实际
 profile 隔离。切回原 profile 会恢复它的压缩状态和会话命名空间。已保存 profile 在运行时缺失、
-窗口无效时回退 `aiProfile` 并限频告警，不写回数据库，profile 恢复后自动继续生效。
+窗口无效时回退 `aiProfile` 并限频告警，不写回数据库，profile 恢复后自动继续生效；私聊和非群后台
+任务不读取该覆盖。
 
 ## 按群回复复核
 

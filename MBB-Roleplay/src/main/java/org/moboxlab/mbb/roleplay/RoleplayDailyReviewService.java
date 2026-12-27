@@ -98,15 +98,18 @@ public class RoleplayDailyReviewService {
                     +"\n\n已有结构化上下文如下：\n"+service.contextCompactor().modelText(groupID)));
             messages.add(service.message("user",transcript.toString()));
             JSONObject params = new JSONObject(true);
-            String profile = config.memoryProfile == null || config.memoryProfile.trim().isEmpty()
+            String fallback = config.memoryProfile == null || config.memoryProfile.trim().isEmpty()
                     ? config.aiProfile : config.memoryProfile.trim();
+            String profile = service.groupReplyProfileService().operationProfile(groupID,fallback);
+            String sessionId = RoleplayGroupReplyProfileService.isolateSessionId(
+                    "roleplay-daily-"+groupID+"-"+day,profile);
             params.put("profile",profile);
             params.put("maxTokens",config.dailyReviewMaxTokens);
             params.put("temperature",0.1);
             params.put("reasoningEffort",config.memoryReasoningEffort);
             params.put("timeoutSeconds",config.dailyReviewTimeoutSecond);
             params.put("retryCount",0);
-            params.put("sessionId","roleplay-daily-"+groupID+"-"+day);
+            params.put("sessionId",sessionId);
             params.put("messages",messages);
             RoleplayAiMetadata.tagTemplate(params,"roleplay.daily_review",
                     RoleplayDailyReviewService.class);

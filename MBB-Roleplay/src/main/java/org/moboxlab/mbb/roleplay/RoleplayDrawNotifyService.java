@@ -277,12 +277,18 @@ public class RoleplayDrawNotifyService {
 
     JSONObject callDrawNotifyAi(PluginService ai,long groupID,JSONArray messages) {
         JSONObject params = new JSONObject(true);
-        params.put("profile",service.config().aiProfile);
+        String profile = service.groupReplyProfileService().operationProfile(
+                groupID,service.config().aiProfile);
+        String sessionId = "roleplay-draw-notify-"+groupID;
+        if (groupID > 0L) {
+            sessionId = RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile);
+        }
+        params.put("profile",profile);
         params.put("maxTokens",2000);
         params.put("temperature",0.7);
         params.put("reasoningEffort",service.config().replyReasoningEffort);
         params.put("timeoutSeconds",90);
-        params.put("sessionId","roleplay-draw-notify-"+groupID);
+        params.put("sessionId",sessionId);
         params.put("messages",messages);
         RoleplayAiMetadata.tagTemplate(params,"roleplay.draw.notify",
                 RoleplayDrawNotifyService.class);

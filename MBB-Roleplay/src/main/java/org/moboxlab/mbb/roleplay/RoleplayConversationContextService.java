@@ -755,13 +755,21 @@ public class RoleplayConversationContextService {
                     .append(service.shortText(text,4000)).append("\n");
         }
         messages.add(service.message("user",user.toString()));
+        String fallback = compactionProfile();
+        boolean groupContext = "group".equals(channelType) && channelID > 0L;
+        String profile = groupContext
+                ? service.groupReplyProfileService().operationProfile(channelID,fallback) : fallback;
+        String sessionId = "roleplay-context-compact-"+channelType+"-"+channelID;
+        if (groupContext) {
+            sessionId = RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile);
+        }
         JSONObject params = new JSONObject(true);
-        params.put("profile",compactionProfile());
+        params.put("profile",profile);
         params.put("maxTokens",config().conversationCompactionMaxTokens);
         params.put("reasoningEffort","none");
         params.put("timeoutSeconds",config().conversationCompactionTimeoutSecond);
         params.put("retryCount",0);
-        params.put("sessionId","roleplay-context-compact-"+channelType+"-"+channelID);
+        params.put("sessionId",sessionId);
         params.put("messages",messages);
         RoleplayAiMetadata.tagTemplate(params,"roleplay.context.compact",
                 RoleplayConversationContextService.class);

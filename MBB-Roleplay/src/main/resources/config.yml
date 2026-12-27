@@ -4,9 +4,9 @@
 configVersion: 56
 #是否启用角色扮演
 enable: true
-#AI 使用的模型配置名，对应 MBB-AI 的 profiles.json
+#AI 调用的默认模型配置名；群未设置显式文本推理覆盖时也使用它，对应 MBB-AI 的 profiles.json
 aiProfile: "default"
-#记忆整理使用的模型配置名，留空则使用 aiProfile；可换成非 reasoning 模型
+#群记忆整理与合并的专用模型配置名；仅在该群未设置显式推理覆盖时使用，留空则使用 aiProfile
 memoryProfile: ""
 #角色理解当前时间使用的时区
 timeZone: "Asia/Shanghai"
@@ -78,7 +78,7 @@ conversationBootstrapMessages: 50
 conversationContextToolReserveTokens: 12000
 #上下文预算中为协议、输出结构和安全余量预留的 Token
 conversationContextProtocolReserveTokens: 4000
-#会话压缩使用的 AI profile，留空依次回退 memoryProfile 和 aiProfile
+#群上下文压缩使用的 AI profile；仅在未设置显式群覆盖时生效，留空依次回退 memoryProfile 和 aiProfile
 conversationCompactionProfile: ""
 #会话压缩摘要输出 Token 上限
 conversationCompactionMaxTokens: 6000
@@ -92,7 +92,7 @@ emotionEventCooldownSecond: 300
 emotionAnalyzeEnable: true
 #AI 情绪分析范围：off / direct / significant
 emotionAnalyzeMode: "significant"
-#情绪分析使用的模型配置名，留空则使用 aiProfile
+#群情绪分析的专用模型配置名；仅在未设置显式群覆盖时生效，留空则使用 aiProfile
 emotionAnalyzeProfile: ""
 #同一用户两次 AI 情绪分析的最小间隔秒数
 emotionAnalyzeCooldownSecond: 300
@@ -377,7 +377,7 @@ styleFailureThreshold: 2
 styleFailureCooldownSecond: 600
 #是否在发送前复核角色回复；这是全局默认，当前群可用 /role reply-review on|off 单独覆盖
 replyReviewEnable: true
-#复核使用的模型配置名，留空使用 aiProfile
+#群回复复核的专用模型配置名；仅在未设置显式群覆盖时生效，留空使用 aiProfile
 replyReviewProfile: ""
 #复核输出 Token 上限
 replyReviewMaxTokens: 1200
@@ -531,7 +531,7 @@ expressionVectorQueryCacheMinute: 10
 expressionReviewEnable: true
 #表达审核模式：suggest 只保存理解，balanced 高质通过/低质拒绝/中间待审，auto 全部二选一
 expressionReviewMode: balanced
-#表达审核使用的 AI profile，留空时使用 aiProfile
+#群表达审核的专用 AI profile；仅在未设置显式群覆盖时生效，留空时使用 aiProfile
 expressionReviewProfile: ""
 #表达审核定时任务间隔小时
 expressionReviewIntervalHours: 24
@@ -619,7 +619,7 @@ replyLinkFilterEnable: true
 cameraEnable: true
 #生图是否启用独立 prompt 编译层：角色层只给画面 brief，编译器再注入角色 canonical tag 和负向词
 drawPromptCompilerEnable: true
-#生图 prompt 编译使用的模型配置名，留空使用 aiProfile
+#群内生图 prompt 编译的专用模型配置名；仅在未设置显式群覆盖时生效，留空使用 aiProfile
 drawPromptProfile: ""
 #生图 prompt 编译输出 Token 上限
 drawPromptMaxTokens: 1800

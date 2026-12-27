@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 按群查看或切换角色回复模型。
+ * 按群查看或切换群文本推理模型。
  */
 public class RoleplayModelCommandHandler {
     private final RoleplayCommand command;
@@ -70,7 +70,7 @@ public class RoleplayModelCommandHandler {
         int savedWindow = value.getIntValue("savedContextWindow");
         int effectiveWindow = value.getIntValue("effectiveContextWindow");
         StringBuilder message = new StringBuilder();
-        message.append("当前群角色回复模型：")
+        message.append("当前群文本推理模型：")
                 .append("\n配置默认：").append(configured)
                 .append("（窗口：").append(windowText(defaultWindow)).append("）")
                 .append("\n群保存覆盖：").append(saved.isEmpty()
@@ -80,7 +80,8 @@ public class RoleplayModelCommandHandler {
                 .append("\n实际 profile 窗口：").append(windowText(effectiveWindow))
                 .append("\n全局窗口上限：").append(value.getLongValue("globalTokenLimit")).append(" Token")
                 .append("\n有效窗口：").append(value.getLongValue("effectiveTokenLimit")).append(" Token")
-                .append("\n来源：").append(sourceLabel(value.getString("source")));
+                .append("\n来源：").append(sourceLabel(value.getString("source")))
+                .append("\n作用范围：本群全部文本推理与上下文链路（视觉、向量、私聊和非群后台任务除外）");
         if (!value.getBooleanValue("contextWindowKnown")) {
             message.append("\n窗口状态：未知，沿用全局窗口上限");
         }

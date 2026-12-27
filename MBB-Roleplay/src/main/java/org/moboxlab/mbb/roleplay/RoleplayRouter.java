@@ -62,13 +62,18 @@ public class RoleplayRouter {
         messages.add(message("user",userPrompt(content,userName,relationship,recentContext,
                 emotionSummary,addressingHint,topicHint)));
         JSONObject params = new JSONObject(true);
-        String profile = config.routerProfile == null || config.routerProfile.trim().isEmpty()
+        String fallback = config.routerProfile == null || config.routerProfile.trim().isEmpty()
                 ? config.aiProfile : config.routerProfile.trim();
+        String profile = service.groupReplyProfileService().operationProfile(state.groupID,fallback);
+        String sessionId = "roleplay-route-"+state.groupID;
+        if (state.groupID > 0L) {
+            sessionId = RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile);
+        }
         params.put("profile",profile);
         params.put("maxTokens",maxTokens);
         params.put("temperature",0.0);
         params.put("reasoningEffort",config.routerReasoningEffort);
-        params.put("sessionId","roleplay-route-"+state.groupID);
+        params.put("sessionId",sessionId);
         params.put("messages",messages);
         RoleplayAiMetadata.tagTemplate(params,"roleplay.router",RoleplayRouter.class);
         long startTime = System.currentTimeMillis();

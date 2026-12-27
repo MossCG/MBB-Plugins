@@ -74,15 +74,21 @@ public class RoleplayReplyReviewService {
             input.put("closingMode",RoleplayPromptAssembler.isClosingMessage(content));
             messages.add(service.message("user",input.toJSONString()));
             JSONObject params = new JSONObject(true);
-            String profile = service.safe(service.config().replyReviewProfile).isEmpty()
+            String fallback = service.safe(service.config().replyReviewProfile).isEmpty()
                     ? service.config().aiProfile : service.config().replyReviewProfile.trim();
+            String profile = service.groupReplyProfileService().operationProfile(groupID,fallback);
+            String sessionId = "roleplay-review-"
+                    +Integer.toHexString(service.persona().name.hashCode());
+            if (groupID > 0L) {
+                sessionId = sessionId+"-group-"+groupID;
+                sessionId = RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile);
+            }
             params.put("profile",profile);
             params.put("maxTokens",service.config().replyReviewMaxTokens);
             params.put("temperature",0.1);
             params.put("reasoningEffort",service.config().replyReviewReasoningEffort);
             params.put("timeoutSeconds",service.config().replyReviewTimeoutSecond);
-            params.put("sessionId","roleplay-review-"
-                    +Integer.toHexString(service.persona().name.hashCode()));
+            params.put("sessionId",sessionId);
             params.put("messages",messages);
             RoleplayAiMetadata.tagTemplate(params,"roleplay.reply.review",
                     RoleplayReplyReviewService.class);

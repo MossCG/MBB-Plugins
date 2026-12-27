@@ -89,16 +89,19 @@ public class RoleplayExpressionReviewService {
             messages.add(service.message("system",reviewPrompt()));
             messages.add(service.message("user",pending.toJSONString()));
             JSONObject params = new JSONObject(true);
-            String profile = service.config().expressionReviewProfile == null
+            String fallback = service.config().expressionReviewProfile == null
                     || service.config().expressionReviewProfile.trim().isEmpty()
                     ? service.config().aiProfile : service.config().expressionReviewProfile.trim();
+            String profile = service.groupReplyProfileService().operationProfile(groupID,fallback);
+            String sessionId = RoleplayGroupReplyProfileService.isolateSessionId(
+                    "roleplay-expression-review-"+groupID,profile);
             params.put("profile",profile);
             params.put("maxTokens",service.config().expressionReviewMaxTokens);
             params.put("temperature",0.1);
             params.put("reasoningEffort","none");
             params.put("timeoutSeconds",service.config().expressionReviewTimeoutSecond);
             params.put("retryCount",0);
-            params.put("sessionId","roleplay-expression-review-"+groupID);
+            params.put("sessionId",sessionId);
             params.put("messages",messages);
             RoleplayAiMetadata.tagTemplate(params,"roleplay.expression.review",
                     RoleplayExpressionReviewService.class);

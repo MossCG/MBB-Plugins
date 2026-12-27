@@ -155,8 +155,10 @@ flowchart TD
 稳定 persona、身份关系、输出纪律和工具策略不写入追加表，作为固定系统前缀。动态上下文、用户消息、
 工具期间补充消息和最终角色回复按时间顺序写入 `plugin_mbb_roleplay_conversation_message`。
 默认未覆盖群由 `plugin_mbb_roleplay_conversation_channel` 保存每个频道的压缩摘要和
-`compactedThroughID`；显式群回复模型覆盖使用 `plugin_mbb_roleplay_conversation_profile_state`
-按 `replyProfile` 隔离摘要与游标，原始消息仍共享。
+`compactedThroughID`；显式群文本模型覆盖使用 `plugin_mbb_roleplay_conversation_profile_state`
+按实际 `replyProfile` 隔离摘要与游标，原始消息仍共享。群上下文压缩、群记忆整理、群记忆合并和每日复盘
+都通过统一群模型解析选择实际 profile；没有群覆盖时继续使用 `conversationCompactionProfile`、
+`memoryProfile` 等专用配置。
 
 全局窗口默认 `conversationContextTokenLimit=1000000`，群回复实际有效窗口再与该 profile 的
 `contextWindow` 取较小值。代码使用字符做保守估算，并把稳定前缀、工具预留、

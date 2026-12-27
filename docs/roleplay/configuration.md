@@ -437,16 +437,24 @@ quietReplyEnable: true
 回复时只注入当前消息命中且优先级较高的小部分词条；模型需要额外查词时可调用 `slang_search`。
 修改 JSON 后执行 `/role reload` 即可重新加载，无需重启。文件缺失时插件会重新释放默认词集；JSON 损坏时只停用词集注入，不影响正常聊天。
 
-### 按群角色回复模型
+### 按群文本推理模型
 
-`aiProfile` 是所有 AI 调用点的默认 profile，也是群回复的配置默认值。管理员可以在当前群用
-`/role model set <profile>` 为群聊主回复单独指定模型，用 `/role model reset` 清空覆盖，
-用 `/role model status` 查看配置默认、群保存覆盖、实际生效 profile 和 MBB-AI 当前可用名称。
+`aiProfile` 是所有 AI 调用点的默认 profile，也是群级文本操作的配置默认值。管理员可以在当前群用
+`/role model set <profile>` 切换群文本推理模型，用 `/role model reset` 清空覆盖，
+用 `/role model status` 查看配置默认、群保存覆盖、实际生效 profile、窗口、作用范围和 MBB-AI 当前可用名称。
 覆盖持久化在 `plugin_mbb_roleplay_group.replyProfile`，空字符串表示继承 `aiProfile`。
 
-群覆盖只作用于当前群的回复生成和同一回合的工具循环；戳一戳回复复用主回复链路，因此也会跟随。
-路由 `routerProfile`、复核 `replyReviewProfile`、记忆/合并/压缩、私聊、随机刻与提醒、生图回调、
-表情视觉等调用点继续使用原有 profile，不会被该覆盖改变。
+只有 `groupID>0` 且该群保存了显式覆盖时，群模型才优先于专用 profile。覆盖作用于该群全部文本推理与
+状态形成链路：路由、主回复与同回合工具循环、戳一戳、回复复核、群上下文压缩、群记忆整理与长期记忆合并、
+每日复盘、情绪分析、表达候选审核、含群候选时的随机刻决策与锁定目标群后的内容（主动话题和早安）、群提醒，以及群内
+生图 prompt 编译和回调文案。没有显式覆盖时，各调用点仍按原有 `routerProfile`、`replyReviewProfile`、
+`memoryProfile`、`conversationCompactionProfile`、`emotionAnalyzeProfile`、`expressionReviewProfile`、
+`drawPromptProfile` 和 `aiProfile` 的顺序独立回退。
+
+普通随机刻的候选包含 `group_topic` 时会先锁定候选群，并以该群覆盖执行动作决策和后续群内容生成；
+没有群候选的纯 Qzone 随机刻继续使用全局 `aiProfile`。Qzone 正文、私聊生成与私聊随机刻同样不读取群覆盖。
+好友长期记忆、好友申请裁决、全局永久记忆后台合并和管理员 eval 保持原 profile。图片理解、表情包视觉选择、
+表达向量/embedding 等依赖视觉或向量能力的调用不会被套入可能仅支持文本的群模型。
 
 `set` 会通过 MBB-AI 公共服务 `status` 实时校验精确 profile 名称，只接受当前支持的能力；
 provider 为空或无法确认时不会误拒绝合法配置，明确不支持的 provider 会拒绝且不覆盖旧值。
@@ -460,11 +468,11 @@ provider 为空或无法确认时不会误拒绝合法配置，明确不支持�
 小窗口套用 40k 隐式下限。动态资料、当前消息、4,096 Token 图片安全余量、压缩保留原文、工具结果和
 最终请求都使用同一有效预算；无法容纳时明确拒绝本轮请求，不静默截断。
 
-显式群覆盖 profile 的摘要和 `compactedThroughID` 写入
+显式群文本模型覆盖 profile 的摘要和 `compactedThroughID` 写入
 `plugin_mbb_roleplay_conversation_profile_state`，原始消息和回合序号仍共享；默认未覆盖群继续使用
 旧 `plugin_mbb_roleplay_conversation_channel` 状态。因此小窗口模型压缩不会改动默认大模型或其他
-profile 的摘要与游标。`contextToken` 和 provider `sessionId` 都包含实际生效 profile 的稳定信息，
-切回原 profile 时会恢复其原压缩状态和会话命名空间。
+profile 的摘要与游标。各群级文本调用的 provider `sessionId` 按实际生效 profile 隔离，切回原 profile
+时会恢复其原压缩状态和会话命名空间；私聊契约和视觉/向量调用的会话命名不改。
 
 `replyReviewEnable` 默认 `true`。角色回复在发送前会经过 `RoleplayReplyReviewService` 统一复核和风格后处理：检查角色口吻、AI 味、总结腔、说教和重复；删除模型凭空生成的链接；单句超过 `replySegmentMaxChars` 时做压缩简写、换行或分成短句。复核返回合法 `rewrite` 时会使用改写文本，不再要求必须先低于 `replyReviewMinScore`。单条回复和合批段落默认都最多使用 5 行；分别由 `replyBeatMaxSegments` 和 `replyMaxSegments` 控制。`replyReviewProfile` 留空时使用 `aiProfile`。
 
@@ -670,7 +678,7 @@ typing 状态不会取消已经开始的 AI，只有真实消息到达才会清�
 
 `config.yml` 中缺失的配置项会自动补全。角色文件仍只在文件不存在时释放；如果要应用新版内置示例 persona，可以执行 `/role persona reset <文件名>`，或手动合并 `persona-*.json`。
 
-按群回复模型覆盖会在插件启动时通过 `ensureColumn` 自动为 `plugin_mbb_roleplay_group` 补上
+按群文本推理模型覆盖会在插件启动时通过 `ensureColumn` 自动为 `plugin_mbb_roleplay_group` 补上
 `replyProfile TEXT NOT NULL DEFAULT ''` 和 `replyReviewEnabled INTEGER NOT NULL DEFAULT -1`，并自动创建
 `plugin_mbb_roleplay_conversation_profile_state` 独立状态表；不需要手动迁移，也不提升
 `configVersion`。旧群行的空值自动按继承 `aiProfile` 处理，旧 channel 摘要与游标继续作为默认状态。

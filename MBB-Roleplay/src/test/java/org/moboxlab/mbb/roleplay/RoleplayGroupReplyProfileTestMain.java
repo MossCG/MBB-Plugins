@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 按群回复模型覆盖、上下文窗口校验、运行时回退与调用边界回归测试。
+ * 按群文本推理模型覆盖、上下文窗口校验、运行时回退与调用边界回归测试。
  */
 public class RoleplayGroupReplyProfileTestMain {
     private static final long GROUP_ID = 985676726L;
@@ -22,6 +22,7 @@ public class RoleplayGroupReplyProfileTestMain {
 
     public static void main(String[] args) {
         testDefaultInheritance();
+        testOperationProfileResolution();
         testSetResetAndContextWindowValidation();
         testRuntimeFallbackAndRecovery();
         testProviderValidation();
@@ -29,6 +30,41 @@ public class RoleplayGroupReplyProfileTestMain {
         testSessionIdIsolation();
         testStatusFormattingAndSecrets();
         testOtherProfilesAndCallBoundaries();
+    }
+
+    private static void testOperationProfileResolution() {
+        FakeBackend backend = new FakeBackend();
+        backend.status = catalog("default",
+                profile("default","openai",1_000_000),
+                profile("router","openai",131072),
+                profile("group-text","openai",32768));
+        RoleplayGroupReplyProfileService service = new RoleplayGroupReplyProfileService(backend);
+
+        check("router".equals(service.operationProfile(GROUP_ID,"router")),
+                "群没有显式覆盖时必须保留调用点专用 fallback");
+        check("router".equals(service.operationProfile(0L,"router")),
+                "私聊或非群作用域不得套用群覆盖");
+        check("default".equals(service.operationProfile(GROUP_ID,"")),
+                "fallback 为空时应回退配置默认 profile");
+        check(service.set(GROUP_ID,"group-text").success,"群文本模型设置失败");
+        check("group-text".equals(service.operationProfile(GROUP_ID,"router")),
+                "群显式覆盖必须优先于路由、复核、记忆等专用 fallback");
+        check("router".equals(service.operationProfile(OTHER_GROUP_ID,"router")),
+                "不同群的文本模型覆盖必须互不影响");
+        String base = "roleplay-operation-"+GROUP_ID;
+        check(!RoleplayGroupReplyProfileService.isolateSessionId(base,"router")
+                        .equals(RoleplayGroupReplyProfileService.isolateSessionId(base,"group-text")),
+                "群级文本调用的 sessionId 必须按实际 profile 隔离");
+
+        backend.status = catalog("default",profile("default","openai",65536));
+        backend.now += 31001L;
+        check("default".equals(service.operationProfile(GROUP_ID,"router")),
+                "显式覆盖运行失效时应统一回退配置默认 profile");
+        check(!backend.warnings.isEmpty() && backend.warnings.get(backend.warnings.size() - 1)
+                        .contains("本轮回退配置默认"),
+                "群覆盖运行失效时应保留限频告警");
+        check("router".equals(service.operationProfile(0L,"router")),
+                "群覆盖失效不得改变私聊和非群作用域 fallback");
     }
 
     private static void testDefaultInheritance() {
@@ -366,11 +402,13 @@ public class RoleplayGroupReplyProfileTestMain {
                         && stateSource.contains("replyProfile")
                         && !stateSource.contains("plugin_mbb_roleplay_conversation_message"),
                 "独立压缩状态应使用新表，不修改消息表唯一约束");
-        check(!contextSource.contains("groupReplyProfileService")
+        check(contextSource.contains("service.groupReplyProfileService().operationProfile(channelID,fallback)")
+                        && contextSource.contains("\"group\".equals(channelType)")
+                        && contextSource.contains("RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile)")
                         && contextSource.contains("conversationCompactionProfile")
                         && readSource("RoleplayMemoryDedupService.java")
                         .contains("channelType,channelID,contextProfile"),
-                "上下文压缩与记忆去重必须按回复 profile 状态，但压缩模型保持独立配置");
+                "只有群上下文压缩使用群覆盖并隔离会话，状态与去重仍按上下文 profile");
 
         String backupSource = readSource("RoleplayMemoryBackupService.java");
         check(backupSource.contains("conversationContextService().exportAll()")
@@ -379,26 +417,78 @@ public class RoleplayGroupReplyProfileTestMain {
 
         String pokeSource = readSource("RoleplayPokeService.java");
         check(pokeSource.contains("service.reply(groupID") && !pokeSource.contains("groupReplyProfileService"),
-                "戳一戳应复用群主回复链路并自动跟随群回复模型");
-        check(!readSource("RoleplayRouter.java").contains("groupReplyProfileService")
-                        && readSource("RoleplayRouter.java").contains("routerProfile"),
-                "路由层 profile 不应受群回复模型覆盖影响");
-        check(!readSource("RoleplayReplyReviewService.java").contains("groupReplyProfileService")
-                        && readSource("RoleplayReplyReviewService.java").contains("replyReviewProfile"),
-                "回复复核 profile 不应受群回复模型覆盖影响");
-        check(!readSource("RoleplayMemoryUpdateService.java").contains("groupReplyProfileService")
-                        && readSource("RoleplayMemoryUpdateService.java").contains("memoryProfile"),
-                "记忆 profile 不应受群回复模型覆盖影响");
-        check(!readSource("RoleplayPrivateChatService.java").contains("groupReplyProfileService")
-                        && readSource("RoleplayPrivateChatService.java")
+                "戳一戳应复用群主回复链路并自动跟随群文本推理模型");
+        String routerSource = readSource("RoleplayRouter.java");
+        check(routerSource.contains("groupReplyProfileService().operationProfile")
+                        && routerSource.contains("routerProfile")
+                        && routerSource.contains("isolateSessionId(sessionId,profile)"),
+                "群路由必须优先使用群覆盖，未覆盖时保留 routerProfile fallback");
+        String reviewSource = readSource("RoleplayReplyReviewService.java");
+        check(reviewSource.contains("groupReplyProfileService().operationProfile")
+                        && reviewSource.contains("replyReviewProfile")
+                        && reviewSource.contains("sessionId = sessionId+\"-group-\"+groupID")
+                        && reviewSource.indexOf("sessionId = sessionId+\"-group-\"+groupID")
+                        < reviewSource.indexOf("isolateSessionId(sessionId,profile)")
+                        && reviewSource.contains("isolateSessionId(sessionId,profile)"),
+                "群回复复核必须使用含群号的 sessionId 基数并按群覆盖隔离，未覆盖时保留 replyReviewProfile fallback");
+        String memorySource = readSource("RoleplayMemoryUpdateService.java");
+        check(count(memorySource,"operationProfile(") == 2
+                        && memorySource.contains("memoryProfile")
+                        && memorySource.contains("isolateSessionId("),
+                "群记忆整理与长期记忆合并都必须使用统一群覆盖解析");
+        String dailySource = readSource("RoleplayDailyReviewService.java");
+        check(dailySource.contains("groupReplyProfileService().operationProfile")
+                        && dailySource.contains("memoryProfile")
+                        && dailySource.contains("isolateSessionId("),
+                "群每日复盘必须使用统一群覆盖解析");
+        String emotionSource = readSource("RoleplayEmotionAnalyzer.java");
+        check(emotionSource.contains("groupReplyProfileService()")
+                        && emotionSource.contains(".operationProfile(groupID,fallback)")
+                        && emotionSource.contains("emotionAnalyzeProfile")
+                        && emotionSource.contains("isolateSessionId("),
+                "群情绪分析必须使用统一群覆盖解析");
+        String expressionSource = readSource("RoleplayExpressionReviewService.java");
+        check(expressionSource.contains("groupReplyProfileService().operationProfile")
+                        && expressionSource.contains("expressionReviewProfile")
+                        && expressionSource.contains("isolateSessionId("),
+                "群表达候选审核必须使用统一群覆盖解析");
+        String randomTickSource = readSource("RoleplayRandomTickService.java");
+        check(randomTickSource.contains("JSONObject decision = decide(candidates,now,recentOwner,plannedGroupID)")
+                        && randomTickSource.contains("boolean groupAction")
+                        && count(randomTickSource,"operationProfile(") == 2
+                        && randomTickSource.contains("operationProfile(targetID,config.aiProfile)")
+                        && randomTickSource.contains("ACTION_MORNING_GREETING.equals(action)")
+                        && randomTickSource.contains("isolateSessionId(sessionId,profile)"),
+                "含群候选的随机刻决策和群内容生成必须使用目标群覆盖，私聊与 Qzone 保持全局 profile");
+        String reminderSource = readSource("RoleplayReminderService.java");
+        check(count(reminderSource,"operationProfile(") == 3
+                        && reminderSource.contains("isolateSessionId("),
+                "提醒解析、创建确认和触发文案都必须使用所在群覆盖并隔离会话");
+        String drawPromptSource = readSource("RoleplayDrawPromptService.java");
+        check(drawPromptSource.contains("groupReplyProfileService().operationProfile")
+                        && drawPromptSource.contains("drawPromptProfile")
+                        && drawPromptSource.contains("isolateSessionId("),
+                "群内生图 prompt 编译必须使用群覆盖，未覆盖时保留 drawPromptProfile fallback");
+        String drawNotifySource = readSource("RoleplayDrawNotifyService.java");
+        check(drawNotifySource.contains("groupReplyProfileService().operationProfile")
+                        && drawNotifySource.contains("isolateSessionId("),
+                "群内生图回调文案必须使用群覆盖并隔离会话");
+
+        String[] excludedSources = new String[]{
+                "RoleplayImageContextService.java","RoleplayStickerVisualSelector.java",
+                "RoleplayExpressionVectorService.java","RoleplayPrivateChatService.java",
+                "RoleplayFriendMemoryService.java","RoleplayFriendRequestService.java",
+                "RoleplayGlobalMemoryService.java","RoleplayEvalService.java"
+        };
+        for (String excludedSource : excludedSources) {
+            String source = readSource(excludedSource);
+            check(!source.contains("groupReplyProfileService")
+                            && !source.contains("operationProfile("),
+                    excludedSource+" 属于视觉、向量、私聊或非群后台任务，不得套用群文本模型");
+        }
+        check(readSource("RoleplayPrivateChatService.java")
                         .contains("params.put(\"profile\",config.aiProfile)"),
-                "私聊 profile 不应受群回复模型覆盖影响");
-        check(!readSource("RoleplayRandomTickService.java").contains("groupReplyProfileService"),
-                "随机刻与提醒 profile 不应受群回复模型覆盖影响");
-        check(!readSource("RoleplayDrawNotifyService.java").contains("groupReplyProfileService"),
-                "生图回调 profile 不应受群回复模型覆盖影响");
-        check(!readSource("RoleplayStickerVisualSelector.java").contains("groupReplyProfileService"),
-                "表情视觉 profile 不应受群回复模型覆盖影响");
+                "私聊生成必须继续使用原 profile");
 
         String commandSource = readSource("RoleplayCommand.java");
         int permissionIndex = commandSource.indexOf("sender.hasPermission(CommandPermission.BOT_ADMIN)");
@@ -467,6 +557,17 @@ public class RoleplayGroupReplyProfileTestMain {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < count; i++) builder.append(value);
         return builder.toString();
+    }
+
+    private static int count(String source,String token) {
+        if (source == null || token == null || token.isEmpty()) return 0;
+        int result = 0;
+        int index = 0;
+        while ((index = source.indexOf(token,index)) >= 0) {
+            result++;
+            index += token.length();
+        }
+        return result;
     }
 
     private static String readSource(String fileName) {

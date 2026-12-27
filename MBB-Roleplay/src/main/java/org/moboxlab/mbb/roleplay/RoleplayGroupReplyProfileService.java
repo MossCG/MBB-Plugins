@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 按群维护角色回复模型覆盖。
  *
- * 只影响当前群的主回复生成及其工具循环，不改变路由、复核、记忆等后台调用。
+ * 显式覆盖用于该群所有文本推理与上下文链路；视觉、向量、私聊和非群后台任务保持各自配置。
  */
 public class RoleplayGroupReplyProfileService {
     static final String COLUMN = "replyProfile";
@@ -201,7 +201,7 @@ public class RoleplayGroupReplyProfileService {
     public OperationResult set(long groupID,String profile) {
         OperationResult result = new OperationResult();
         if (groupID <= 0) {
-            result.message = "只能在群聊中设置角色回复模型";
+            result.message = "只能在群聊中设置群文本推理模型";
             return result;
         }
         String name = normalizeProfileName(profile);
@@ -243,7 +243,7 @@ public class RoleplayGroupReplyProfileService {
             backend.saveProfile(groupID,name);
             clearGroupWarnings(groupID);
             result.success = true;
-            result.message = "当前群角色回复模型已设置为："+name;
+            result.message = "当前群文本推理模型已设置为："+name;
             result.resolution = resolve(groupID,live);
             return result;
         }
@@ -252,7 +252,7 @@ public class RoleplayGroupReplyProfileService {
     public OperationResult reset(long groupID) {
         OperationResult result = new OperationResult();
         if (groupID <= 0) {
-            result.message = "只能在群聊中恢复默认角色回复模型";
+            result.message = "只能在群聊中恢复默认群文本推理模型";
             return result;
         }
         synchronized (writeLock) {
@@ -260,13 +260,31 @@ public class RoleplayGroupReplyProfileService {
             clearGroupWarnings(groupID);
             result.success = true;
             result.resolution = resolve(groupID);
-            result.message = "当前群角色回复模型已恢复默认："+result.resolution.effectiveProfile;
+            result.message = "当前群文本推理模型已恢复默认："+result.resolution.effectiveProfile;
             return result;
         }
     }
 
     public String effectiveProfile(long groupID) {
         return resolve(groupID).effectiveProfile;
+    }
+
+    /**
+     * 解析群级文本操作实际使用的 profile。
+     *
+     * 未设置群覆盖时保留调用点自己的专用 fallback；显式覆盖有效时优先使用群模型，
+     * 覆盖运行失效时沿用统一 resolve 的默认回退语义。
+     */
+    public String operationProfile(long groupID,String fallbackProfile) {
+        String fallback = normalizeProfileName(fallbackProfile);
+        if (fallback.isEmpty()) fallback = serviceDefault();
+        if (groupID <= 0L) return fallback;
+        String saved = normalizeStored(backend.savedProfile(groupID));
+        if (saved.isEmpty()) return fallback;
+        Resolution resolution = resolve(groupID);
+        if (resolution.savedProfile.isEmpty()) return fallback;
+        return normalizeProfileName(resolution.effectiveProfile).isEmpty()
+                ? serviceDefault() : resolution.effectiveProfile;
     }
 
     public ProfileContext profileContext(String profileName) {

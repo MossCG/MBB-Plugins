@@ -111,8 +111,11 @@ public class RoleplayMemoryUpdateService {
         messages.add(service.message("system",memorySystemPrompt(groupID,retry)));
         messages.add(service.message("user",source));
         JSONObject params = new JSONObject(true);
-        String profile = service.config().memoryProfile == null || service.config().memoryProfile.trim().isEmpty()
+        String fallback = service.config().memoryProfile == null || service.config().memoryProfile.trim().isEmpty()
                 ? service.config().aiProfile : service.config().memoryProfile.trim();
+        String profile = service.groupReplyProfileService().operationProfile(groupID,fallback);
+        String sessionId = RoleplayGroupReplyProfileService.isolateSessionId(
+                "roleplay-memory-"+groupID+"-"+contextToken+(retry ? "-retry" : ""),profile);
         int maxTokens = retry
                 ? Math.min(32000,service.config().memoryMaxTokens * 2)
                 : service.config().memoryMaxTokens;
@@ -122,7 +125,7 @@ public class RoleplayMemoryUpdateService {
         params.put("reasoningEffort",service.config().memoryReasoningEffort);
         params.put("timeoutSeconds",service.config().memoryTimeoutSecond);
         params.put("retryCount",0);
-        params.put("sessionId","roleplay-memory-"+groupID+"-"+contextToken+(retry ? "-retry" : ""));
+        params.put("sessionId",sessionId);
         params.put("messages",messages);
         RoleplayAiMetadata.tagTemplate(params,"roleplay.memory.update",
                 RoleplayMemoryUpdateService.class);
@@ -719,15 +722,18 @@ public class RoleplayMemoryUpdateService {
         source.addAll(batch);
         messages.add(service.message("user",source.toJSONString()));
         JSONObject params = new JSONObject(true);
-        String profile = service.config().memoryProfile == null || service.config().memoryProfile.trim().isEmpty()
+        String fallback = service.config().memoryProfile == null || service.config().memoryProfile.trim().isEmpty()
                 ? service.config().aiProfile : service.config().memoryProfile.trim();
+        String profile = service.groupReplyProfileService().operationProfile(groupID,fallback);
+        String sessionId = RoleplayGroupReplyProfileService.isolateSessionId(
+                "roleplay-memory-merge-"+groupID+"-r"+round+"-b"+batchNo,profile);
         params.put("profile",profile);
         params.put("maxTokens",service.config().memoryMergeMaxTokens);
         params.put("temperature",0.1);
         params.put("reasoningEffort",service.config().memoryReasoningEffort);
         params.put("timeoutSeconds",service.config().memoryTimeoutSecond);
         params.put("retryCount",0);
-        params.put("sessionId","roleplay-memory-merge-"+groupID+"-r"+round+"-b"+batchNo);
+        params.put("sessionId",sessionId);
         params.put("messages",messages);
         RoleplayAiMetadata.tagTemplate(params,"roleplay.memory.merge",
                 RoleplayMemoryUpdateService.class);

@@ -101,7 +101,8 @@ public class RoleplayMemberCommandHandler {
                     +"\n/role config [repair]"
                     +"\n/role model status"
                     +"\n/role model set <profile>"
-                    +"\n/role model reset");
+                    +"\n/role model reset"
+                    +"\nmodel 子命令用于切换本群全部文本推理与上下文链路，视觉、向量、私聊和非群后台任务保持不变。");
             return;
         }
         if ("quiet".equals(category)) {
@@ -151,7 +152,7 @@ public class RoleplayMemberCommandHandler {
             sender.sendMessage("角色与机器人："
                     +"\n/role persona [文件名]"
                     +"\n/role persona reset <文件名>"
-                    +"\n/role model [status|set <profile>|reset]"
+                    +"\n/role model [status|set <profile>|reset]  按本群切换全部文本推理与上下文链路"
                     +"\n/role bot [status|chance|max|qq|name] ..."
                     +"\n/role bot qq 的 QQ 参数可以用群聊艾特代替。");
             return;

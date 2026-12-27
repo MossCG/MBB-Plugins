@@ -57,14 +57,18 @@ public class RoleplayEmotionAnalyzer {
                 content,localEvent)));
         messages.add(message("user","请分析这条消息对角色情绪和用户关系的影响。"));
         JSONObject params = new JSONObject(true);
-        String profile = service.config().emotionAnalyzeProfile == null
+        String fallback = service.config().emotionAnalyzeProfile == null
                 || service.config().emotionAnalyzeProfile.trim().isEmpty()
                 ? service.config().aiProfile : service.config().emotionAnalyzeProfile.trim();
+        String profile = service.roleplayService().groupReplyProfileService()
+                .operationProfile(groupID,fallback);
+        String sessionId = RoleplayGroupReplyProfileService.isolateSessionId(
+                "roleplay-emotion-"+groupID+"-"+userID,profile);
         params.put("profile",profile);
         params.put("maxTokens",service.config().emotionAnalyzeMaxTokens);
         params.put("temperature",0.0);
         params.put("reasoningEffort",service.config().emotionAnalyzeReasoningEffort);
-        params.put("sessionId","roleplay-emotion-"+groupID+"-"+userID);
+        params.put("sessionId",sessionId);
         params.put("messages",messages);
         RoleplayAiMetadata.tagTemplate(params,"roleplay.emotion.analyze",
                 RoleplayEmotionAnalyzer.class);

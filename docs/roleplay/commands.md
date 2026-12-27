@@ -14,9 +14,9 @@
 | `/role reload` | `BOT_ADMIN` | 重载角色设定和配置 |
 | `/role config` | `BOT_ADMIN` | 查看配置文件与补全状态 |
 | `/role config repair` | `BOT_ADMIN` | 手动补全缺失配置项 |
-| `/role model status` | `BOT_ADMIN` | 查看配置默认、当前群覆盖、实际生效 profile 和 MBB-AI 可用 profile 名称 |
-| `/role model set <profile>` | `BOT_ADMIN` | 实时校验 profile、provider 和有效的 `contextWindow` 后设置当前群角色回复模型；仅影响群主回复、工具循环和戳一戳回复 |
-| `/role model reset` | `BOT_ADMIN` | 清空当前群回复模型覆盖，恢复使用 `aiProfile` |
+| `/role model status` | `BOT_ADMIN` | 查看配置默认、当前群覆盖、实际生效 profile、窗口、作用范围和 MBB-AI 可用 profile 名称 |
+| `/role model set <profile>` | `BOT_ADMIN` | 实时校验 profile、provider 和有效的 `contextWindow` 后设置当前群文本推理模型；覆盖该群全部文本推理与上下文链路 |
+| `/role model reset` | `BOT_ADMIN` | 清空当前群文本模型覆盖，恢复各调用点原有专用 profile 回退顺序 |
 | `/role blacklist list` | `BOT_ADMIN` | 查看当前群黑名单 |
 | `/role blacklist add <QQ\|@群友> [原因]` | `BOT_ADMIN` | 将用户加入当前群黑名单，后续过滤其消息和戳一戳，不删除已有用户记忆 |
 | `/role blacklist remove <QQ\|@群友>` | `BOT_ADMIN` | 将用户移出当前群黑名单 |
@@ -56,7 +56,7 @@
 
 `/role quiet add` 和 `/role quiet remove` 允许普通群员自助使用；`/role` 的其他子命令仍然需要 `BOT_ADMIN`。
 
-`/role model` 仅在群聊中可用，并且只操作发送命令的当前群。`status` 显示配置默认、群覆盖、实际生效 profile、各 profile 的 `contextWindow`、全局上限和有效窗口，不输出 MBB-AI 的 `baseUrl`、Token 或 API Key。显式覆盖必须先有足够且有效的 `contextWindow`；默认继承 profile 未知窗口时继续沿用全局上限。切换模型不会清空群聊历史和原始消息；显式覆盖 profile 使用独立摘要/压缩游标，provider 会话按实际生效 profile 隔离，切回原 profile 会恢复其游标和会话命名空间。
+`/role model` 仅在群聊中可用，并且只操作发送命令的当前群。`status` 显示配置默认、群覆盖、实际生效 profile、各 profile 的 `contextWindow`、全局上限、有效窗口和覆盖范围，不输出 MBB-AI 的 `baseUrl`、Token 或 API Key。显式覆盖必须先有足够且有效的 `contextWindow`；默认继承 profile 未知窗口时继续沿用全局上限。显式覆盖生效时，当前群的路由、回复与工具循环、戳一戳、回复复核、上下文压缩、群记忆整理/合并、每日复盘、情绪分析、表达审核、含群候选时的随机刻决策与群内容、群提醒和生图文案统一使用实际 profile；没有覆盖时保留各调用点专用 fallback。无群候选的 Qzone 随机刻、私聊、好友与全局后台任务、图片理解、表情视觉和向量调用不使用群覆盖。切换模型不会清空群聊历史和原始消息；显式覆盖 profile 使用独立摘要/压缩游标，群级 provider 会话按实际生效 profile 隔离，切回原 profile 会恢复其游标和会话命名空间。
 
 `/role reply-review` 仅在群聊中可用，并且只操作当前群。`status` 同时显示全局配置、本群覆盖、实际状态和来源；`on` / `off` 写入本群覆盖。关闭后，本群回复不再发送复核 AI 请求或执行复核层改写，但结构解析、去舞台化清洗、链接过滤、句号规范化和最终分句等发送前本地兜底仍保留。`/role review [now]` 仍是每日复盘命令，与本命令互不影响。
 

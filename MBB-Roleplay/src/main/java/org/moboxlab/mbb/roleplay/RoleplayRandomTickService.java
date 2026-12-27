@@ -351,7 +351,8 @@ public class RoleplayRandomTickService {
                 return;
             }
             OwnerInteraction recentOwner = recentOwnerInteraction(now);
-            JSONObject decision = decide(candidates,now,recentOwner);
+            long plannedGroupID = candidates.contains(ACTION_GROUP_TOPIC) ? chooseGroup() : 0L;
+            JSONObject decision = decide(candidates,now,recentOwner,plannedGroupID);
             if (decision == null) {
                 record("none",STATUS_NO_OP,"system",0,"随机刻决策失败",now);
                 return;
@@ -371,7 +372,7 @@ public class RoleplayRandomTickService {
             if (ACTION_PRIVATE_OWNER.equals(action)) {
                 targetID = privateOwnerTarget(recentOwner,now);
             } else if (ACTION_GROUP_TOPIC.equals(action)) {
-                targetID = chooseGroup();
+                targetID = plannedGroupID;
             } else if (ACTION_QZONE.equals(action)) {
                 targetID = privateOwnerTarget(recentOwner,now);
             } else {
@@ -558,7 +559,8 @@ public class RoleplayRandomTickService {
         return weightedGroup(groupIDs,weights,Math.random());
     }
 
-    private JSONObject decide(List<String> candidates,long now,OwnerInteraction recentOwner) {
+    private JSONObject decide(List<String> candidates,long now,OwnerInteraction recentOwner,
+                              long groupID) {
         PluginService ai = plugin.getServer().getPluginManager().getService("MBB-AI");
         if (ai == null) return null;
         StringBuilder prompt = new StringBuilder();
@@ -592,20 +594,27 @@ public class RoleplayRandomTickService {
         JSONArray messages = new JSONArray();
         messages.add(service.message("system",prompt.toString()));
         messages.add(service.message("user","请判断这一次随机刻是否行动。"));
+        String profile = groupID > 0L
+                ? service.groupReplyProfileService().operationProfile(groupID,config.aiProfile)
+                : config.aiProfile;
+        String sessionId = groupID > 0L
+                ? RoleplayGroupReplyProfileService.isolateSessionId(
+                        "roleplay-random-tick-"+service.getRoleName()+"-group-"+groupID,profile)
+                : "roleplay-random-tick-"+service.getRoleName();
         JSONObject params = new JSONObject(true);
-        params.put("profile",config.aiProfile);
+        params.put("profile",profile);
         params.put("maxTokens",config.randomTickMaxTokens);
         params.put("temperature",0.8);
         params.put("reasoningEffort",config.randomTickReasoningEffort);
         params.put("timeoutSeconds",config.randomTickTimeoutSecond);
         params.put("retryCount",0);
-        params.put("sessionId","roleplay-random-tick-"+service.getRoleName());
+        params.put("sessionId",sessionId);
         params.put("messages",messages);
         RoleplayAiMetadata.tagTemplate(params,"roleplay.random.decide",
                 RoleplayRandomTickService.class);
         long start = System.currentTimeMillis();
         JSONObject result = ai.call("chat",params);
-        RoleplayAiLog.log(plugin.getLogger(),"随机刻决策",0L,result,
+        RoleplayAiLog.log(plugin.getLogger(),"随机刻决策",groupID,result,
                 System.currentTimeMillis() - start);
         if (result == null || !result.getBooleanValue("status")) return null;
         JSONObject parsed = service.parseJson(result.getString("content"));
@@ -659,14 +668,23 @@ public class RoleplayRandomTickService {
         JSONArray messages = new JSONArray();
         messages.add(service.message("system",system.toString()));
         messages.add(service.message("user","请生成正文。"));
+        boolean groupAction = ACTION_GROUP_TOPIC.equals(action)
+                || ACTION_MORNING_GREETING.equals(action);
+        String profile = groupAction
+                ? service.groupReplyProfileService().operationProfile(targetID,config.aiProfile)
+                : config.aiProfile;
+        String sessionId = contentSessionId(action,targetID);
+        if (groupAction && targetID > 0L) {
+            sessionId = RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile);
+        }
         JSONObject params = new JSONObject(true);
-        params.put("profile",config.aiProfile);
+        params.put("profile",profile);
         params.put("maxTokens",480);
         params.put("temperature",0.9);
         params.put("reasoningEffort",config.replyReasoningEffort);
         params.put("timeoutSeconds",config.randomTickTimeoutSecond);
         params.put("retryCount",0);
-        params.put("sessionId",contentSessionId(action,targetID));
+        params.put("sessionId",sessionId);
         params.put("messages",messages);
         RoleplayAiMetadata.tagTemplate(params,"roleplay.random.content",
                 RoleplayRandomTickService.class);

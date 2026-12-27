@@ -223,15 +223,17 @@ promptTotalChars: 120000
 即使旧表里存在 system 记录，也会在装配请求时被过滤。当前稳定前缀每轮重新注入，因此 persona
 或提示词修改后，旧群聊和旧私聊在下一轮立即使用新版本，不需要清空会话。
 
-**按群回复模型**：管理员可用 `/role model status|set <profile>|reset` 为当前群单独选择群聊主回复模型，
-覆盖保存在 `plugin_mbb_roleplay_group.replyProfile`，空值继承 `config.aiProfile`。每回合在构造请求前
-解析一次实际生效 profile，并把同一个 `params` 交给主回复和该回合工具循环；戳一戳通过同一条
-`service.reply` 链路进入，因此自动跟随。路由、回复复核、记忆整理/合并、上下文压缩、私聊、随机刻、
-提醒、生图回调和表情视觉仍使用各自的 profile 配置，不受群覆盖影响。
+**按群文本推理模型**：管理员可用 `/role model status|set <profile>|reset` 为当前群切换群级文本模型，
+覆盖保存在 `plugin_mbb_roleplay_group.replyProfile`。只有 `groupID>0` 且该群存在显式覆盖时，
+`operationProfile(groupID,fallback)` 才用群覆盖替换路由、回复生成、同回合工具循环、戳一戳、回复复核、
+群上下文压缩、群记忆整理与长期记忆合并、每日复盘、情绪分析、表达候选审核、含群候选时的随机刻决策
+与群内容、群提醒和群内图文案的专用 profile；没有显式覆盖时仍使用各调用点自己的回退顺序。
+无群候选的 Qzone 随机刻、私聊、好友记忆/申请、全局永久记忆后台维护和管理员 eval 不读取群覆盖；图片理解、表情包视觉
+选择、表达向量/embedding 也保持独立 profile，避免把文本模型硬套到视觉或向量能力。
 
-切换 profile 不会清空群聊历史、压缩摘要或 `contextToken`。群聊 provider `sessionId` 在原有
-`roleplay-context-group-<contextToken>` 或非追加式基础值后追加 `-profile-<稳定哈希>`：
-不同模型不会复用同一服务端会话，切回原 profile 时会回到原会话命名空间。`set` 通过 MBB-AI
+切换 profile 不会清空群聊历史、压缩摘要或 `contextToken`。群级文本调用的 provider `sessionId`
+在原有基础值后追加 `-profile-<稳定哈希>`，不同模型不会复用同一服务端会话，切回原 profile 时
+会回到原会话命名空间；私聊、视觉和向量调用维持原命名。`set` 通过 MBB-AI
 `status` 实时校验精确名称、provider 和有效的 `contextWindow`；显式覆盖缺少窗口或窗口过小时拒绝，
 默认继承 profile 未知窗口时沿用全局上限。运行时已保存 profile 消失、窗口无效或 provider 不再
 受支持时回退 `config.aiProfile`，限频告警但保留数据库覆盖。群覆盖和默认都无效时仍沿用原 AI
@@ -240,7 +242,7 @@ promptTotalChars: 120000
 每回合在构建动态提示词和 `prepare` 之前解析实际 profile，有效窗口为
 `min(conversationContextTokenLimit, profile.contextWindow)`；不再使用 40k 隐式下限。动态资料、
 稳定前缀、当前消息、4,096 Token 图片安全余量、工具/协议预留和输出上限共用这一份预算。
-压缩后的原文保留量按扣除所有固定成本后的剩余空间计算。显式群覆盖 profile 的摘要与
+压缩后的原文保留量按扣除所有固定成本后的剩余空间计算。显式群文本模型覆盖 profile 的摘要与
 `compactedThroughID` 保存在独立 profile 状态表，原始消息和回合序号继续共享；默认群继续使用
 旧 channel 状态，因此小窗口模型压缩不影响默认大模型或其他 profile。
 

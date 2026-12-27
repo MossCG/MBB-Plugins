@@ -54,14 +54,19 @@ public class RoleplayDrawPromptService {
             messages.add(service.message("user","请把下面的画面 brief 编译成最终生图 JSON：\n"
                     +brief.toJson().toJSONString()));
             JSONObject params = new JSONObject(true);
-            String profile = safe(config.drawPromptProfile).isEmpty()
+            String fallback = safe(config.drawPromptProfile).isEmpty()
                     ? config.aiProfile : config.drawPromptProfile.trim();
+            String profile = service.groupReplyProfileService().operationProfile(groupID,fallback);
+            String sessionId = "roleplay-draw-prompt-"+groupID+"-"+userID;
+            if (groupID > 0L) {
+                sessionId = RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile);
+            }
             params.put("profile",profile);
             params.put("maxTokens",config.drawPromptMaxTokens);
             params.put("temperature",0.0);
             params.put("reasoningEffort",config.drawPromptReasoningEffort);
             params.put("timeoutSeconds",config.drawPromptTimeoutSecond);
-            params.put("sessionId","roleplay-draw-prompt-"+groupID+"-"+userID);
+            params.put("sessionId",sessionId);
             params.put("messages",messages);
             RoleplayAiMetadata.tagTemplate(params,"roleplay.draw.prompt",
                     RoleplayDrawPromptService.class);

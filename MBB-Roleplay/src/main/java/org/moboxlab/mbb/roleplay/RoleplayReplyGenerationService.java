@@ -217,7 +217,7 @@ public class RoleplayReplyGenerationService {
         JSONObject result = new JSONObject(true);
         result.put("status",false);
         result.put("errorType","context");
-        result.put("message","当前群回复模型的有效上下文窗口不足："+reason);
+        result.put("message","当前群文本推理模型的有效上下文窗口不足："+reason);
         return result;
     }
 

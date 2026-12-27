@@ -323,13 +323,18 @@ public class RoleplayReminderService {
                     +"如果无法确定具体时间、时间已经过去、或不是在设置提醒，hasReminder=false。"
                     +"time 必须使用当前时区，task 只保留要提醒的事情，不要包含“提醒我”等指令词。"));
             messages.add(message("user",content));
+            String profile = service.groupReplyProfileService().operationProfile(groupID,config.aiProfile);
+            String sessionId = "roleplay-reminder-parse-"+groupID+"-"+userID;
+            if (groupID > 0L) {
+                sessionId = RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile);
+            }
             JSONObject params = new JSONObject(true);
-            params.put("profile",config.aiProfile);
+            params.put("profile",profile);
             //reasoning 模型会把思考算进输出预算，留小了会出现 finish=length 且正文为空
             params.put("maxTokens",2400);
             params.put("temperature",0.1);
             params.put("reasoningEffort",config.replyReasoningEffort);
-            params.put("sessionId","roleplay-reminder-parse-"+groupID+"-"+userID);
+            params.put("sessionId",sessionId);
             params.put("messages",messages);
             RoleplayAiMetadata.tagTemplate(params,"roleplay.reminder.parse",
                     RoleplayReminderService.class);
@@ -494,12 +499,17 @@ public class RoleplayReminderService {
                     +"提醒任务："+safe(task)+"\n"
                     +"原始上下文："+shortText(context,200)));
             messages.add(message("user","请生成提醒创建成功的确认。"));
+            String profile = service.groupReplyProfileService().operationProfile(groupID,config.aiProfile);
+            String sessionId = "roleplay-reminder-create-"+id+"-"+groupID;
+            if (groupID > 0L) {
+                sessionId = RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile);
+            }
             JSONObject params = new JSONObject(true);
-            params.put("profile",config.aiProfile);
+            params.put("profile",profile);
             params.put("maxTokens",2400);
             params.put("temperature",0.7);
             params.put("reasoningEffort",config.replyReasoningEffort);
-            params.put("sessionId","roleplay-reminder-create-"+id+"-"+groupID);
+            params.put("sessionId",sessionId);
             params.put("messages",messages);
             RoleplayAiMetadata.tagTemplate(params,"roleplay.reminder.create",
                     RoleplayReminderService.class);
@@ -541,12 +551,17 @@ public class RoleplayReminderService {
                     +"提醒任务："+safe(task)+"\n"
                     +"原始上下文："+shortText(context,200)));
             messages.add(message("user","请生成到点提醒内容。"));
+            String profile = service.groupReplyProfileService().operationProfile(groupID,config.aiProfile);
+            String sessionId = "roleplay-reminder-"+id+"-"+groupID;
+            if (groupID > 0L) {
+                sessionId = RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile);
+            }
             JSONObject params = new JSONObject(true);
-            params.put("profile",config.aiProfile);
+            params.put("profile",profile);
             params.put("maxTokens",2400);
             params.put("temperature",0.7);
             params.put("reasoningEffort",config.replyReasoningEffort);
-            params.put("sessionId","roleplay-reminder-"+id+"-"+groupID);
+            params.put("sessionId",sessionId);
             params.put("messages",messages);
             RoleplayAiMetadata.tagTemplate(params,"roleplay.reminder.notify",
                     RoleplayReminderService.class);
