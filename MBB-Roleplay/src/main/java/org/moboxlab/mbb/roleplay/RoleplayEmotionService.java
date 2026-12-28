@@ -175,15 +175,27 @@ public class RoleplayEmotionService {
     }
 
     int baselineValence() {
-        return emotionPromptService.baselineValence();
+        return baselineValence(0L);
+    }
+
+    int baselineValence(long groupID) {
+        return emotionPromptService.baselineValence(groupID);
     }
 
     int baselineEnergy() {
-        return emotionPromptService.baselineEnergy();
+        return baselineEnergy(0L);
+    }
+
+    int baselineEnergy(long groupID) {
+        return emotionPromptService.baselineEnergy(groupID);
     }
 
     int baselinePatience() {
-        return emotionPromptService.baselinePatience();
+        return baselinePatience(0L);
+    }
+
+    int baselinePatience(long groupID) {
+        return emotionPromptService.baselinePatience(groupID);
     }
 
     String moodLabel(MoodState mood) {
@@ -224,7 +236,11 @@ public class RoleplayEmotionService {
     }
 
     boolean isImpersonation(String text,String userName) {
-        return emotionAnalyzer.isImpersonation(text,userName);
+        return isImpersonation(0L,text,userName);
+    }
+
+    boolean isImpersonation(long groupID,String text,String userName) {
+        return emotionAnalyzer.isImpersonation(groupID,text,userName);
     }
 
     boolean isAttack(String text) {
@@ -291,7 +307,7 @@ public class RoleplayEmotionService {
             if (allowEvent(groupID,userID,"bot-interaction",60)) {
                 event = event("bot-interaction","其他角色机器人接续发言",false,0,0,-1,0,0,0.2);
             }
-        } else if (isImpersonation(text,userName)
+        } else if (isImpersonation(groupID,text,userName)
                 && allowEvent(groupID,userID,"impersonation",
                 Math.max(300,config.emotionEventCooldownSecond))) {
             event = event("impersonation","他在冒名顶替你",true,-3,-1,-5,-0.3,-0.25,0.5);
@@ -415,7 +431,7 @@ public class RoleplayEmotionService {
         MoodState mood = mood(groupID);
         RelationState relation = relation(groupID,userID);
         JSONObject result = new JSONObject(true);
-        result.put("role",persona.name);
+        result.put("role",service.persona(groupID).name);
         result.put("groupID",groupID);
         result.put("mood",emotionStateRepository.moodJson(mood));
         result.put("relation",emotionStateRepository.relationJson(relation));
@@ -426,7 +442,7 @@ public class RoleplayEmotionService {
     public synchronized JSONObject moodStats(long groupID,int limit) {
         MoodState mood = mood(groupID);
         JSONObject result = new JSONObject(true);
-        result.put("role",persona.name);
+        result.put("role",service.persona(groupID).name);
         result.put("groupID",groupID);
         result.put("mood",emotionStateRepository.moodJson(mood));
         result.put("relation",new JSONObject(true));
@@ -436,9 +452,9 @@ public class RoleplayEmotionService {
 
     public synchronized void resetMood(long groupID) {
         MoodState mood = mood(groupID);
-        mood.valence = baselineValence();
-        mood.energy = baselineEnergy();
-        mood.patience = baselinePatience();
+        mood.valence = baselineValence(groupID);
+        mood.energy = baselineEnergy(groupID);
+        mood.patience = baselinePatience(groupID);
         mood.reason = "";
         mood.label = moodLabel(mood);
         mood.lastEventTime = 0L;
@@ -783,19 +799,28 @@ public class RoleplayEmotionService {
 
 
     boolean matchesRoleName(String value) {
+        return matchesRoleName(0L,value);
+    }
+
+    boolean matchesRoleName(long groupID,String value) {
         String text = safe(value).trim();
         if (text.isEmpty()) return false;
-        for (String alias : roleAliases()) {
+        for (String alias : roleAliases(groupID)) {
             if (!alias.isEmpty() && alias.equalsIgnoreCase(text)) return true;
         }
         return false;
     }
 
     List<String> roleAliases() {
+        return roleAliases(0L);
+    }
+
+    List<String> roleAliases(long groupID) {
         List<String> result = new ArrayList<>();
-        if (persona == null) return result;
-        if (persona.name != null && !persona.name.isEmpty()) result.add(persona.name);
-        for (String alias : persona.aliases) {
+        RoleplayPersona current = service.persona(groupID);
+        if (current == null) return result;
+        if (current.name != null && !current.name.isEmpty()) result.add(current.name);
+        for (String alias : current.aliases) {
             if (alias != null && !alias.trim().isEmpty() && !result.contains(alias.trim())) {
                 result.add(alias.trim());
             }

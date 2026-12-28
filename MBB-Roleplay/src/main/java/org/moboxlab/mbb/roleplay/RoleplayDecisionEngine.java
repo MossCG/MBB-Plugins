@@ -36,8 +36,12 @@ public class RoleplayDecisionEngine {
      * 返回 null 表示可以继续，返回文本表示跳过原因
      */
     public static String skipReason(RoleplayConfig config,Signals signals) {
+        return skipReason(config,signals,config.maxConsecutiveOtherRoleMessages);
+    }
+
+    public static String skipReason(RoleplayConfig config,Signals signals,int otherRoleLimit) {
         if (signals.otherRoleBot && signals.reminderNotification) return "另一个机器人的提醒通知";
-        if (signals.otherRoleBot && signals.otherRoleStreak > config.maxConsecutiveOtherRoleMessages) {
+        if (signals.otherRoleBot && signals.otherRoleStreak > otherRoleLimit) {
             return "与另一个机器人连续往返超过上限";
         }
         //明确艾特了其他成员，又没有提到角色，说明这句话不是对角色说的

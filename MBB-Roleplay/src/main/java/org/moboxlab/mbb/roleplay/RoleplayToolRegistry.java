@@ -795,15 +795,21 @@ public class RoleplayToolRegistry {
             }
             String friendMemory = targetUserID == context.userID || service.isOwner(context.userID)
                     ? service.friendMemoryService().promptText(targetUserID) : "";
-            RoleplayToolResult result = RoleplayToolResult.ok("已按需检索角色自我、跨群、群内、好友和个人记忆");
+            boolean globalEnabled = context.groupID <= 0
+                    || service.groupMemoryInjectionService().effectiveEnabled(context.groupID);
+            RoleplayToolResult result = RoleplayToolResult.ok(globalEnabled
+                    ? "已按需检索角色自我、跨群、群内、好友和个人记忆"
+                    : "已按需检索当前群、好友和个人记忆；本群已关闭跨群/全局记忆");
             result.data.put("query",query);
             result.data.put("userID",targetUserID);
-            result.data.put("shortTerm",service.shortText(service.shortSummary(0L),budget * 8 / 100));
+            result.data.put("shortTerm",service.shortText(globalEnabled
+                    ? service.shortSummary(0L) : service.groupShortSummary(context.groupID),
+                    budget * 8 / 100));
             result.data.put("profile",service.shortText(profile,budget * 10 / 100));
-            String selfMemory = service.brainMemoryService().selfPromptText(
-                    context.groupID,targetUserID,query,budget * 18 / 100);
-            if (!selfMemory.isEmpty()) {
-                result.data.put("selfMemory",selfMemory);
+            if (globalEnabled) {
+                String selfMemory = service.brainMemoryService().selfPromptText(
+                        context.groupID,targetUserID,query,budget * 18 / 100);
+                if (!selfMemory.isEmpty()) result.data.put("selfMemory",selfMemory);
             }
             result.data.put("brainMatches",service.brainMemoryService().search(
                     context.groupID,targetUserID,"group",query,12));
@@ -813,10 +819,12 @@ public class RoleplayToolRegistry {
             result.data.put("longTerm",service.shortText(
                     service.longMemoryText(context.groupID,targetUserID,query),
                     budget * 18 / 100));
-            result.data.put("global",service.shortText(
-                    service.globalMemoryService().promptText(query,targetUserID,
-                            Math.max(1000,budget * 18 / 100)),
-                    budget * 18 / 100));
+            if (globalEnabled) {
+                result.data.put("global",service.shortText(
+                        service.globalMemoryService().promptText(query,targetUserID,
+                                Math.max(1000,budget * 18 / 100)),
+                        budget * 18 / 100));
+            }
             return result;
         }
     }

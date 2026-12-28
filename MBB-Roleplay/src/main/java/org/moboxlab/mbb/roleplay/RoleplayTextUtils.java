@@ -110,9 +110,14 @@ public class RoleplayTextUtils {
     }
 
     boolean isOwnRoleName(String name) {
+        return isOwnRoleName(0L,name);
+    }
+
+    boolean isOwnRoleName(long groupID,String name) {
         if (name == null || name.trim().isEmpty()) return false;
-        if (name.equalsIgnoreCase(service.persona().name)) return true;
-        for (String alias : service.persona().aliases) {
+        RoleplayPersona persona = service.persona(groupID);
+        if (name.equalsIgnoreCase(persona.name)) return true;
+        for (String alias : persona.aliases) {
             if (name.equalsIgnoreCase(alias)) return true;
         }
         return false;

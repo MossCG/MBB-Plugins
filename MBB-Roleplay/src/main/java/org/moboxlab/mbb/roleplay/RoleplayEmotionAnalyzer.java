@@ -117,9 +117,10 @@ public class RoleplayEmotionAnalyzer {
         RoleplayEmotionService.RelationState relation = service.relation(groupID,userID);
         StringBuilder builder = new StringBuilder();
         builder.append("你是角色情绪分析器，只输出 JSON，不要解释。\n");
-        builder.append("角色：").append(service.persona().name).append("\n");
-        if (service.persona().personality != null && !service.persona().personality.isEmpty()) {
-            builder.append("角色自述：").append(service.persona().personality).append("\n");
+        RoleplayPersona persona = service.roleplayService().persona(groupID);
+        builder.append("角色：").append(persona.name).append("\n");
+        if (persona.personality != null && !persona.personality.isEmpty()) {
+            builder.append("角色自述：").append(persona.personality).append("\n");
         }
         builder.append("当前群情绪：").append(mood.label)
                 .append("，心情").append(service.levelText(mood.valence))
@@ -185,10 +186,10 @@ public class RoleplayEmotionAnalyzer {
         return false;
     }
 
-    boolean isImpersonation(String text,String userName) {
+    boolean isImpersonation(long groupID,String text,String userName) {
         String name = service.safe(userName).trim();
-        if (service.matchesRoleName(name)) return true;
-        for (String alias : service.roleAliases()) {
+        if (service.matchesRoleName(groupID,name)) return true;
+        for (String alias : service.roleAliases(groupID)) {
             if (alias.isEmpty()) continue;
             if (text.contains("我是"+alias) || text.contains("我才是"+alias)
                     || text.contains("冒充"+alias) || text.contains("冒名"+alias)

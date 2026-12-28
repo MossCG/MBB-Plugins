@@ -23,6 +23,33 @@ public class RoleplayMemoryCommandHandler {
 
     void handleMemory(CommandSender sender,String[] args) {
         long groupID = sender.getGroupID();
+        if (args.length > 2 && "global-inject".equalsIgnoreCase(args[2])) {
+            if (groupID <= 0) {
+                sender.sendMessage("请在群聊中使用。");
+                return;
+            }
+            String mode = args.length > 3 ? args[3].trim().toLowerCase() : "status";
+            RoleplayGroupMemoryInjectionService service =
+                    command.service().groupMemoryInjectionService();
+            if ("on".equals(mode) || "off".equals(mode)) {
+                RoleplayGroupMemoryInjectionService.OperationResult result =
+                        service.set(groupID,"on".equals(mode));
+                sender.sendMessage(result.message);
+                return;
+            }
+            if (!"status".equals(mode)) {
+                sender.sendMessage("用法：/role memory global-inject status|on|off");
+                return;
+            }
+            JSONObject status = service.status(groupID);
+            sender.sendMessage("当前群跨群/全局记忆注入："
+                    +"\n全局默认："+(status.getBooleanValue("globalDefaultEnabled") ? "开启" : "关闭")
+                    +"\n本群开关："+RoleplayGroupMemoryInjectionService.modeText(
+                    status.getIntValue("groupOverride"))
+                    +"\n实际生效："+(status.getBooleanValue("effectiveEnabled") ? "开启" : "关闭")
+                    +"\n保留项：群内上下文、当前用户个人印象、好友长期记忆、群记忆与工具记忆");
+            return;
+        }
         if (args.length > 2 && "backup".equalsIgnoreCase(args[2])) {
             String file = command.service().backupAllMemories("manual");
             sender.sendMessage(file.isEmpty()
@@ -60,6 +87,8 @@ public class RoleplayMemoryCommandHandler {
                     +" 条，结构化上下文 "+result.getIntValue("structuredContext")
                     +" 条，长期 "+result.getIntValue("longTerm")
                     +" 条，永久 "+result.getIntValue("globalMemory")+" 条"
+                    +"，群设置 "+result.getIntValue("groupMemoryInjection")
+                    +"/"+result.getIntValue("groupPersonas")+"/"+result.getIntValue("groupBotLimits")+" 条"
                     +(result.getBooleanValue("emotion") ? "，情绪关系已恢复。" : "，备份不含情绪关系。"));
             return;
         }
@@ -156,6 +185,8 @@ public class RoleplayMemoryCommandHandler {
             return;
         }
         StringBuilder builder = new StringBuilder("角色："+result.getString("role"))
+                .append("\n跨群/全局记忆注入：")
+                .append(result.getBooleanValue("globalMemoryInjectEnabled") ? "开启" : "关闭")
                 .append("\n短期记忆：").append(result.getString("shortSummary"))
                 .append("\n长期记忆数：").append(total)
                 .append("\n第 ").append(page).append(" / ").append(totalPages).append(" 页");

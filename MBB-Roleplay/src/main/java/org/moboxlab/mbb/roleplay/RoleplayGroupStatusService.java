@@ -22,7 +22,12 @@ public class RoleplayGroupStatusService {
         JSONObject result = new JSONObject(true);
         result.put("status",true);
         result.put("groupID",groupID);
-        result.put("role",service.persona().name);
+        result.put("role",service.persona(groupID).name);
+        result.put("personaFile",service.personaFile(groupID));
+        result.put("globalMemoryInjectEnabled",
+                service.groupMemoryInjectionService().effectiveEnabled(groupID));
+        result.put("globalMemoryInjectSource",
+                service.groupMemoryInjectionService().resolve(groupID).source);
         result.put("groupEnabled",groupID <= 0 || isGroupEnabled(groupID));
         result.put("shortSummary",service.shortSummary(groupID));
         result.put("memoryCount",service.memoryCount(groupID));

@@ -48,7 +48,7 @@ public class RoleplayReplyExecutor {
         RoleplayService.RememberResult rememberResult = service.extractRemember(globalRemember.reply);
         RoleplayService.StickerMarkerResult stickerMarker = service.extractStickerMarker(rememberResult.reply);
         String beforeSanitize = stickerMarker.reply.trim();
-        String reply = RoleplayReplySanitizer.clean(service.persona(),
+        String reply = RoleplayReplySanitizer.clean(service.persona(groupID),
                 service.plugin().getServer().getBotName(),beforeSanitize);
         logSanitizeChange(groupID,beforeSanitize,reply);
         if (reminderMarker.requested) draft.addCall(legacyReminderCall(reminderMarker));
@@ -60,7 +60,7 @@ public class RoleplayReplyExecutor {
             service.plugin().getLogger().sendInfo("[角色] 群"+groupID+" 跳过重复回复："+service.shortText(reply,80));
             sendText = false;
         }
-        if (sendText && service.speechCorpusService().tooSimilar(reply)) {
+        if (sendText && service.speechCorpusService().tooSimilar(groupID,reply)) {
             service.plugin().getLogger().sendInfo("[语料] 群"+groupID+" 跳过高度相似台词："
                     +service.shortText(reply,80));
             sendText = false;
@@ -71,7 +71,7 @@ public class RoleplayReplyExecutor {
             if (review.text != null && !review.text.trim().isEmpty()
                     && !review.text.trim().equals(reply)) {
                 String beforeReviewClean = reply;
-                reply = RoleplayReplySanitizer.clean(service.persona(),
+                reply = RoleplayReplySanitizer.clean(service.persona(groupID),
                         service.plugin().getServer().getBotName(),review.text);
                 logSanitizeChange(groupID,beforeReviewClean,reply);
                 if (reply.isEmpty()) sendText = false;
@@ -153,7 +153,7 @@ public class RoleplayReplyExecutor {
                         +service.shortText(reply,80));
                 sendText = false;
             }
-            if (sendText && service.speechCorpusService().tooSimilar(reply)) {
+            if (sendText && service.speechCorpusService().tooSimilar(groupID,reply)) {
                 service.plugin().getLogger().sendInfo("[语料] 群"+groupID+" 合批跳过高度相似台词："
                         +service.shortText(reply,80));
                 sendText = false;
@@ -165,7 +165,7 @@ public class RoleplayReplyExecutor {
                 if (review.text != null && !review.text.trim().isEmpty()
                         && !review.text.trim().equals(reply)) {
                     String beforeReviewClean = reply;
-                    reply = RoleplayReplySanitizer.clean(service.persona(),
+                    reply = RoleplayReplySanitizer.clean(service.persona(groupID),
                             service.plugin().getServer().getBotName(),review.text);
                     logSanitizeChange(groupID,beforeReviewClean,reply);
                     sendText = !reply.isEmpty();
@@ -249,7 +249,7 @@ public class RoleplayReplyExecutor {
         }
         if (stickerMarker.requested) addSegmentCall(segment,legacyStickerCall(stickerMarker.tags));
         String beforeSanitize = stickerMarker.reply.trim();
-        String cleaned = RoleplayReplySanitizer.clean(service.persona(),
+        String cleaned = RoleplayReplySanitizer.clean(service.persona(groupID),
                 service.plugin().getServer().getBotName(),beforeSanitize);
         logSanitizeChange(groupID,beforeSanitize,cleaned);
         return cleaned;

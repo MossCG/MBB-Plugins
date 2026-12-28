@@ -94,6 +94,9 @@ public class RoleplaySchemaService {
                 + "`contextToken` TEXT NOT NULL DEFAULT '',"
                 + "`replyProfile` TEXT NOT NULL DEFAULT '',"
                 + "`replyReviewEnabled` INTEGER NOT NULL DEFAULT -1,"
+                + "`globalMemoryInjectEnabled` INTEGER NOT NULL DEFAULT 1,"
+                + "`personaFile` TEXT NOT NULL DEFAULT '',"
+                + "`maxConsecutiveOtherRoleMessages` INTEGER NOT NULL DEFAULT 0,"
                 + "`updateTime` INTEGER NOT NULL DEFAULT 0"
                 + ")");
         service.storage().update("CREATE TABLE IF NOT EXISTS `"+RoleplayService.CONTEXT_TABLE+"` ("
@@ -119,6 +122,9 @@ public class RoleplaySchemaService {
         ensureColumn(RoleplayService.GROUP_TABLE,"contextToken","TEXT NOT NULL DEFAULT ''");
         ensureColumn(RoleplayService.GROUP_TABLE,"replyProfile","TEXT NOT NULL DEFAULT ''");
         ensureColumn(RoleplayService.GROUP_TABLE,"replyReviewEnabled","INTEGER NOT NULL DEFAULT -1");
+        ensureColumn(RoleplayService.GROUP_TABLE,"globalMemoryInjectEnabled","INTEGER NOT NULL DEFAULT 1");
+        ensureColumn(RoleplayService.GROUP_TABLE,"personaFile","TEXT NOT NULL DEFAULT ''");
+        ensureColumn(RoleplayService.GROUP_TABLE,"maxConsecutiveOtherRoleMessages","INTEGER NOT NULL DEFAULT 0");
         service.storage().update("CREATE INDEX IF NOT EXISTS `idx_plugin_mbb_roleplay_msg_group` ON `"+RoleplayService.MSG_TABLE+"` (`groupID`,`messageTime`)");
         service.storage().update("CREATE INDEX IF NOT EXISTS `idx_plugin_mbb_roleplay_memory_scope` "
                 + "ON `"+RoleplayService.MEMORY_TABLE+"` (`scopeType`,`memoryStatus`,`updateTime`)");

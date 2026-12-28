@@ -39,8 +39,8 @@ public class RoleplayReplyGenerationService {
             return contextError(replyProfile,contextBudget,"窗口小于固定成本");
         }
         String speechPrompt = service.speechPrompt(groupID,userID,content,otherRoleBot,decision);
-        String stablePrompt = service.promptAssembler().buildStableSystemPrompt();
-        String promptVersion = service.promptAssembler().stablePromptVersion(batchCount);
+        String stablePrompt = service.promptAssembler().buildStableSystemPrompt(groupID);
+        String promptVersion = service.promptAssembler().stablePromptVersion(groupID,batchCount);
         String userText = "【当前时间】\n"+service.currentTimeText()+"\n\n";
         if (batchCount > 1) {
             userText += "【最近群聊】\n只是旧上下文，不要优先回应这里。\n"
@@ -101,7 +101,7 @@ public class RoleplayReplyGenerationService {
         String systemPrompt = stablePrompt+"\n"+dynamicPrompt;
         String anchorInput = batchCount > 1
                 ? service.safe(batchText)+"\n"+service.safe(content) : service.safe(content);
-        String styleAnchor = service.promptAssembler().styleAnchorPrompt(anchorInput);
+        String styleAnchor = service.promptAssembler().styleAnchorPrompt(groupID,anchorInput);
         long pendingChars = dynamicPrompt.length() + styleAnchor.length()
                 + userText.length() + 96L;
         JSONArray messages;

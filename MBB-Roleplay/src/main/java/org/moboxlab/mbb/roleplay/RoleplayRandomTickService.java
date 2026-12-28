@@ -291,7 +291,7 @@ public class RoleplayRandomTickService {
             if (!privateFollowUpDue(now,state.getLongValue("nextDue"),userEventID,
                     state.getLongValue("lastFollowUpEventID"))) return;
             String reason = "最近私聊后的主动追问";
-            String content = clean(service.privateChatService().generateProactive(userID,reason));
+            String content = clean(0L,service.privateChatService().generateProactive(userID,reason));
             if (content.isEmpty() || "<SKIP>".equalsIgnoreCase(content)) {
                 updatePrivateState(userID,state.getLongValue("lastProactiveTime"),
                         state.getIntValue("unansweredCount"),state.getIntValue("noSendCount") + 1,
@@ -383,7 +383,9 @@ public class RoleplayRandomTickService {
                         ACTION_GROUP_TOPIC.equals(action) ? "没有可用的群" : "owner 列表为空",now);
                 return;
             }
-            String content = clean(generateContent(action,reason,targetID));
+            long cleanGroupID = ACTION_GROUP_TOPIC.equals(action)
+                    || ACTION_MORNING_GREETING.equals(action) ? targetID : 0L;
+            String content = clean(cleanGroupID,generateContent(action,reason,targetID));
             if (content.isEmpty() || "<SKIP>".equalsIgnoreCase(content)) {
                 record("none",STATUS_NO_OP,"system",0,
                         reason.isEmpty() ? "这次没有生成自然内容" : reason,now);
@@ -442,7 +444,7 @@ public class RoleplayRandomTickService {
         long groupID = chooseWeightedCandidate(candidates);
         if (groupID <= 0) return false;
         String reason = "昨日活跃群主动早安";
-        String content = clean(generateContent(ACTION_MORNING_GREETING,reason,groupID));
+        String content = clean(groupID,generateContent(ACTION_MORNING_GREETING,reason,groupID));
         if (content.isEmpty() || "<SKIP>".equalsIgnoreCase(content)) {
             record(ACTION_MORNING_GREETING,STATUS_SKIPPED,"group",groupID,
                     "本次没有生成自然早安",now);
@@ -564,7 +566,8 @@ public class RoleplayRandomTickService {
         PluginService ai = plugin.getServer().getPluginManager().getService("MBB-AI");
         if (ai == null) return null;
         StringBuilder prompt = new StringBuilder();
-        prompt.append("你是").append(service.persona().name).append("的主动行为决策器。\n")
+        RoleplayPersona persona = groupID > 0L ? service.persona(groupID) : service.persona();
+        prompt.append("你是").append(persona.name).append("的主动行为决策器。\n")
                 .append("当前时间：").append(service.currentTimeText()).append("\n")
                 .append("随机刻不是任务，不要求每次都行动。没有自然、具体、值得说的话时返回 none。\n")
                 .append("可用行为：\n");
@@ -628,15 +631,18 @@ public class RoleplayRandomTickService {
         }
         PluginService ai = plugin.getServer().getPluginManager().getService("MBB-AI");
         if (ai == null) return "";
+        boolean groupAction = ACTION_GROUP_TOPIC.equals(action)
+                || ACTION_MORNING_GREETING.equals(action);
+        RoleplayPersona persona = groupAction ? service.persona(targetID) : service.persona();
         StringBuilder system = new StringBuilder();
-        system.append("我是").append(service.persona().name).append("。现在我要根据随机刻写一句主动内容。")
+        system.append("我是").append(persona.name).append("。现在我要根据随机刻写一句主动内容。")
                 .append("我不解释调度、记忆或系统，只输出要发送的正文。")
                 .append("如果没有自然内容，我只输出 <SKIP>。")
                 .append("我的角色设定只作背景，我不反复提职业、社团分工、作品进度、工具或长期项目。")
                 .append("我不输出 markdown、旁白、括号动作或链接。\n")
                 .append("当前时间：").append(service.currentTimeText()).append("\n")
                 .append("原因：").append(service.safe(reason)).append("\n")
-                .append("我的角色设定：\n").append(service.persona().coreText()).append("\n");
+                .append("我的角色设定：\n").append(persona.coreText()).append("\n");
         if (ACTION_GROUP_TOPIC.equals(action)) {
             system.append("\n【目标群资料】\n")
                     .append("群号：").append(targetID).append("\n")
@@ -668,8 +674,6 @@ public class RoleplayRandomTickService {
         JSONArray messages = new JSONArray();
         messages.add(service.message("system",system.toString()));
         messages.add(service.message("user","请生成正文。"));
-        boolean groupAction = ACTION_GROUP_TOPIC.equals(action)
-                || ACTION_MORNING_GREETING.equals(action);
         String profile = groupAction
                 ? service.groupReplyProfileService().operationProfile(targetID,config.aiProfile)
                 : config.aiProfile;
@@ -938,8 +942,8 @@ public class RoleplayRandomTickService {
         return action+"|"+target+"|"+normalized;
     }
 
-    private String clean(String text) {
-        return RoleplayReplySanitizer.clean(service.persona(),plugin.getServer().getBotName(),
+    private String clean(long groupID,String text) {
+        return RoleplayReplySanitizer.clean(service.persona(groupID),plugin.getServer().getBotName(),
                 service.safe(text)).trim();
     }
 

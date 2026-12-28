@@ -145,8 +145,8 @@ public class RoleplayLearnService {
         record.put("id","learn-"
                 +new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.CHINA).format(new Date())
                 +"-"+String.format("%04d",ThreadLocalRandom.current().nextInt(10000)));
-        record.put("role",roleName());
-        record.put("personaFile",personaFile());
+        record.put("role",roleName(groupID));
+        record.put("personaFile",personaFile(groupID));
         record.put("groupID",groupID);
         record.put("target",messageJson(target));
         record.put("contextBefore",messagesJson(beforeRows,event.getMessageID()));
@@ -299,19 +299,20 @@ public class RoleplayLearnService {
     }
 
     private String roleName() {
-        RoleplayPersona persona = service.persona();
+        return roleName(0L);
+    }
+
+    private String roleName(long groupID) {
+        RoleplayPersona persona = service.persona(groupID);
         return persona == null || persona.name == null ? "" : persona.name;
     }
 
     private String personaFile() {
-        Plugin plugin = service.plugin();
-        if (!(plugin instanceof RoleplayPlugin)) return "";
-        try {
-            String name = ((RoleplayPlugin) plugin).getPersonaFileName();
-            return name == null ? "" : name;
-        } catch (Exception e) {
-            return "";
-        }
+        return personaFile(0L);
+    }
+
+    private String personaFile(long groupID) {
+        return service.personaFile(groupID);
     }
 
     private String formatTime(long millis) {

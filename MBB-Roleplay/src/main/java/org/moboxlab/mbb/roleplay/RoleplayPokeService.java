@@ -76,7 +76,7 @@ public class RoleplayPokeService {
             service.plugin().getLogger().sendWarn("[角色] 戳一戳 群"+groupID+" 结构化结果无法解析，本轮跳过");
             return;
         }
-        String text = cleanPokeDraft(service.persona(),
+        String text = cleanPokeDraft(service.persona(groupID),
                 service.plugin().getServer().getBotName(),draft.text);
         boolean sendText = !text.isEmpty() && !"<SKIP>".equalsIgnoreCase(text);
         if (sendText) {
@@ -84,7 +84,7 @@ public class RoleplayPokeService {
                     .review(groupID,userID,content,text,decision,1);
             if (review.text != null && !review.text.trim().isEmpty()
                     && !review.text.trim().equals(text)) {
-                text = cleanPokeDraft(service.persona(),
+                text = cleanPokeDraft(service.persona(groupID),
                         service.plugin().getServer().getBotName(),review.text);
                 sendText = !text.isEmpty();
             }

@@ -37,9 +37,13 @@ public class RoleplayPublicService implements PluginService {
         }
         if ("identity".equalsIgnoreCase(action)) {
             JSONObject result = new JSONObject(true);
-            RoleplayPersona persona = service.persona();
+            long groupID = params == null ? 0L : params.getLongValue("groupID");
+            RoleplayPersona persona = groupID > 0L ? service.persona(groupID) : service.persona();
             result.put("status",true);
             result.put("persona",persona == null ? "" : persona.name);
+            result.put("personaFile",groupID > 0L
+                    ? service.personaFile(groupID)
+                    : (service.config() == null ? "" : service.config().personaFile));
             return result;
         }
         if ("decide-friend-request".equalsIgnoreCase(action)) {

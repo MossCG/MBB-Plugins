@@ -29,7 +29,7 @@ public class RoleplayDrawPromptService {
             return RoleplayDrawPromptResult.failed("生图 brief 为空，已取消任务");
         }
         RoleplayConfig config = service.config();
-        List<RoleplayDrawTarget> targets = resolveTargets(brief);
+        List<RoleplayDrawTarget> targets = resolveTargets(groupID,brief);
         if (targets.isEmpty()) {
             return RoleplayDrawPromptResult.failed("生图没有解析到目标角色");
         }
@@ -107,28 +107,28 @@ public class RoleplayDrawPromptService {
         }
     }
 
-    private List<RoleplayDrawTarget> resolveTargets(RoleplayDrawBrief brief) {
+    private List<RoleplayDrawTarget> resolveTargets(long groupID,RoleplayDrawBrief brief) {
         List<RoleplayDrawTarget> result = new ArrayList<>();
         if (brief.characters != null) {
             for (String name : brief.characters) {
-                RoleplayDrawTarget target = resolveTarget(name);
+                RoleplayDrawTarget target = resolveTarget(groupID,name);
                 if (target != null) result.add(target);
             }
         }
         if (result.isEmpty() && !safe(brief.subject).isEmpty()
                 && !"当前角色".equals(brief.subject.trim())
-                && !matchesCurrentPersona(brief.subject)) {
-            RoleplayDrawTarget target = resolveTarget(brief.subject);
+                && !matchesCurrentPersona(groupID,brief.subject)) {
+            RoleplayDrawTarget target = resolveTarget(groupID,brief.subject);
             if (target != null) result.add(target);
         }
-        if (result.isEmpty()) result.add(currentTarget());
+        if (result.isEmpty()) result.add(currentTarget(groupID));
         return result;
     }
 
-    private RoleplayDrawTarget resolveTarget(String name) {
+    private RoleplayDrawTarget resolveTarget(long groupID,String name) {
         String value = safe(name);
         if (value.isEmpty()) return null;
-        if (matchesCurrentPersona(value)) return currentTarget();
+        if (matchesCurrentPersona(groupID,value)) return currentTarget(groupID);
         RoleplayDrawTarget target = service.getKnowledgeService().findCharacterTarget(value);
         if (target != null) return target;
         target = new RoleplayDrawTarget();
@@ -138,8 +138,8 @@ public class RoleplayDrawPromptService {
         return target;
     }
 
-    private RoleplayDrawTarget currentTarget() {
-        RoleplayPersona persona = service.persona();
+    private RoleplayDrawTarget currentTarget(long groupID) {
+        RoleplayPersona persona = service.persona(groupID);
         RoleplayDrawTarget target = new RoleplayDrawTarget();
         target.id = persona.name;
         target.name = persona.name;
@@ -153,10 +153,10 @@ public class RoleplayDrawPromptService {
         return target;
     }
 
-    private boolean matchesCurrentPersona(String name) {
+    private boolean matchesCurrentPersona(long groupID,String name) {
         String value = normalizedName(name);
         if (value.isEmpty()) return false;
-        RoleplayPersona persona = service.persona();
+        RoleplayPersona persona = service.persona(groupID);
         if (value.equals(normalizedName(persona.name))) return true;
         for (String alias : persona.aliases) {
             if (value.equals(normalizedName(alias))) return true;

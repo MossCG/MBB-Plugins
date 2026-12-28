@@ -24,8 +24,9 @@ public class RoleplayContentCommandHandler {
     void handleSpeech(CommandSender sender,String[] args) {
         RoleplaySpeechCorpusService speech = command.service().getSpeechCorpusService();
         String action = args.length > 2 ? args[2].toLowerCase() : "stats";
+        long groupID = sender.getGroupID();
         if ("stats".equals(action)) {
-            JSONObject stats = speech.stats();
+            JSONObject stats = speech.stats(groupID);
             sender.sendMessage("台词语料："
                     +"\n启用："+(stats.getBooleanValue("enabled") ? "是" : "否")
                     +"\n条数："+stats.getIntValue("count")
@@ -35,7 +36,7 @@ public class RoleplayContentCommandHandler {
         }
         if ("reload".equals(action)) {
             command.plugin().reloadRoleplay();
-            sender.sendMessage("台词语料已重载，当前条数："+speech.count());
+            sender.sendMessage("台词语料已重载，当前条数："+speech.count(groupID));
             return;
         }
         if ("on".equals(action) || "off".equals(action)) {
@@ -50,7 +51,7 @@ public class RoleplayContentCommandHandler {
                 sender.sendMessage("用法：/role speech search <文本>");
                 return;
             }
-            JSONArray results = speech.search(command.joinArgs(args,3),10);
+            JSONArray results = speech.search(groupID,command.joinArgs(args,3),10);
             if (results.isEmpty()) {
                 sender.sendMessage("没有检索到合适的台词示例。");
                 return;

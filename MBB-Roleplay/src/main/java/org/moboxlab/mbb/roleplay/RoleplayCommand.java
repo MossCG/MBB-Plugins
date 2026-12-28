@@ -119,7 +119,10 @@ public class RoleplayCommand extends BotCommand {
         if ("status".equals(action)) {
             JSONObject result = service.status(sender.getGroupID());
             sender.sendMessage("角色："+result.getString("role")
+                    +"\nPersona："+result.getString("personaFile")
                     +"\n当前群："+(result.getBooleanValue("groupEnabled") ? "已开启" : "未开启")
+                    +"\n跨群/全局记忆注入："+(result.getBooleanValue("globalMemoryInjectEnabled")
+                    ? "开启" : "关闭")
                     +"\n长期记忆数："+result.getIntValue("memoryCount")
                     +"\n短期记忆："+result.getString("shortSummary")
                     +"\n当前情绪："+result.getJSONObject("mood").getString("label"));
@@ -157,7 +160,7 @@ public class RoleplayCommand extends BotCommand {
             RoleplayGroupReplyProfileService.Resolution resolution =
                     service.groupReplyProfileService().resolve(groupID);
             RoleplayContextBudget budget = RoleplayContextBudget.from(resolution,service.config());
-            String stablePrompt = service.promptAssembler().buildStableSystemPrompt();
+            String stablePrompt = service.promptAssembler().buildStableSystemPrompt(groupID);
             if ("compact".equals(sub)) {
                 service.submitBackground(() -> {
                     boolean compacted = service.conversationContextService().compactNow(
@@ -319,6 +322,10 @@ public class RoleplayCommand extends BotCommand {
                         +"\n内置示例：persona-aris.json；其他 persona 请放入插件数据目录后自行切换。");
                 return true;
             }
+            if ("group".equalsIgnoreCase(args[2])) {
+                handleGroupPersona(sender,args);
+                return true;
+            }
             if ("reset".equalsIgnoreCase(args[2])) {
                 if (args.length < 4) {
                     sender.sendMessage("用法：/role persona reset <文件名>");
@@ -336,6 +343,46 @@ public class RoleplayCommand extends BotCommand {
         }
         sender.sendMessage("用法：/role status | random | context | model | reply-review | enable/disable | groups | reload | memory | forget | persona");
         return true;
+    }
+
+    private void handleGroupPersona(CommandSender sender,String[] args) {
+        long groupID = sender == null ? 0L : sender.getGroupID();
+        if (groupID <= 0) {
+            sender.sendMessage("请在群聊中使用。");
+            return;
+        }
+        String sub = args.length > 3 ? args[3].trim().toLowerCase() : "status";
+        RoleplayGroupPersonaService service = this.service.groupPersonaService();
+        if ("status".equals(sub)) {
+            JSONObject status = service.status(groupID);
+            sender.sendMessage("当前群 persona 设置："
+                    +"\n全局 persona："+status.getString("globalPersonaFile")
+                    +"（"+status.getString("globalPersonaName")+"）"
+                    +"\n本群覆盖："+(status.getString("groupPersonaFile").isEmpty()
+                    ? "未设置（继承全局）" : status.getString("groupPersonaFile"))
+                    +"\n实际生效："+status.getString("effectivePersonaFile")
+                    +"（"+status.getString("effectivePersonaName")+"）"
+                    +"\n来源："+("group".equals(status.getString("source")) ? "本群覆盖"
+                    : ("default-fallback".equals(status.getString("source"))
+                    ? "覆盖不可用，回退全局" : "全局配置"))
+                    +(status.getBooleanValue("fallback")
+                    ? "\n回退原因："+status.getString("reason") : ""));
+            return;
+        }
+        if ("set".equals(sub)) {
+            if (args.length < 5) {
+                sender.sendMessage("用法：/role persona group set <文件名>");
+                return;
+            }
+            RoleplayGroupPersonaService.OperationResult result = service.set(groupID,args[4]);
+            sender.sendMessage(result.message);
+            return;
+        }
+        if ("reset".equals(sub)) {
+            sender.sendMessage(service.reset(groupID).message);
+            return;
+        }
+        sender.sendMessage("用法：/role persona group status|set <文件名>|reset");
     }
 
 

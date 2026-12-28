@@ -86,7 +86,7 @@ public class RoleplayDailyReviewService {
             PluginService ai = plugin.getServer().getPluginManager().getService("MBB-AI");
             if (ai == null) return;
             JSONArray messages = new JSONArray();
-            messages.add(service.message("system","你是角色扮演插件的每日复盘器。角色："+service.getRoleName()
+            messages.add(service.message("system","你是角色扮演插件的每日复盘器。角色："+service.persona(groupID).name
                     +"。把下面一天内的群聊整理成一条短期记忆，保留主要话题、群内氛围、角色自己做过的事、"
                     +"群友之间的重要互动和有长期价值的信息；忽略零碎寒暄、重复内容、广告、图片和表情。"
                     +"同时更新当前群的结构化上下文：topics 是仍在进行的话题，background 是接续对话必须知道的前提，"

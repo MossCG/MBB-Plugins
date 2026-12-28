@@ -174,12 +174,23 @@ public class RoleplayMemoryQueryService {
     JSONArray longMemories(long groupID,boolean excludeBlacklisted,int limit) {
         JSONArray result = new JSONArray();
         int capped = limit < 1 ? service.config().maxLongMemories : limit;
-        //长期记忆已经升级为跨群共享；groupID 只保留为来源，不再作为读取隔离条件。
-        List<JSONObject> rows = service.storage().query(
-                "SELECT `memoryType`,`subjectID`,`content`,`importance`,`eventTime`,`updateTime` FROM `"+RoleplayService.MEMORY_TABLE+"` "
-                        + "WHERE `memoryStatus`='active' AND `visibility`='shared' "
-                        + "ORDER BY `importance` DESC,`updateTime` DESC LIMIT ?",
-                capped);
+        boolean groupOnly = groupID > 0
+                && !service.groupMemoryInjectionService().effectiveEnabled(groupID);
+        List<JSONObject> rows;
+        if (groupOnly) {
+            rows = service.storage().query(
+                    "SELECT `memoryType`,`subjectID`,`content`,`importance`,`eventTime`,`updateTime` FROM `"+RoleplayService.MEMORY_TABLE+"` "
+                            + "WHERE `memoryStatus`='active' AND `scopeType`='group' AND `scopeID`=? "
+                            + "ORDER BY `importance` DESC,`updateTime` DESC LIMIT ?",
+                    groupID,capped);
+        } else {
+            //长期记忆默认跨群共享；groupID 只保留为来源，不再作为读取隔离条件。
+            rows = service.storage().query(
+                    "SELECT `memoryType`,`subjectID`,`content`,`importance`,`eventTime`,`updateTime` FROM `"+RoleplayService.MEMORY_TABLE+"` "
+                            + "WHERE `memoryStatus`='active' AND `visibility`='shared' "
+                            + "ORDER BY `importance` DESC,`updateTime` DESC LIMIT ?",
+                    capped);
+        }
         if (rows == null) return result;
         Set<Long> blacklisted = excludeBlacklisted
                 ? service.blacklistService().userIDs(groupID) : Collections.<Long>emptySet();
@@ -248,6 +259,10 @@ public class RoleplayMemoryQueryService {
     }
 
     String shortSummary(long groupID) {
+        if (groupID > 0
+                && !service.groupMemoryInjectionService().effectiveEnabled(groupID)) {
+            return groupShortSummary(groupID);
+        }
         JSONObject global = service.storage().queryOne(
                 "SELECT `shortSummary` FROM `"+RoleplayService.STATE_TABLE+"` WHERE `groupID`=0");
         if (global != null && global.getString("shortSummary") != null
@@ -280,6 +295,14 @@ public class RoleplayMemoryQueryService {
     }
 
     int memoryCount(long groupID) {
+        if (groupID > 0
+                && !service.groupMemoryInjectionService().effectiveEnabled(groupID)) {
+            JSONObject row = service.storage().queryOne(
+                    "SELECT COUNT(*) AS `count` FROM `"+RoleplayService.MEMORY_TABLE+"` "
+                            +"WHERE `memoryStatus`='active' AND `scopeType`='group' AND `scopeID`=?",
+                    groupID);
+            return row == null ? 0 : row.getIntValue("count");
+        }
         List<JSONObject> rows = service.storage().query(
                 "SELECT COUNT(*) AS `count` FROM `"+RoleplayService.MEMORY_TABLE+"` "
                         + "WHERE `memoryStatus`='active' AND `visibility`='shared'");

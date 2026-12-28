@@ -134,10 +134,14 @@ public class RoleplayMessageContentService {
     }
 
     boolean looksIncomplete(String content) {
+        return looksIncomplete(0L,content);
+    }
+
+    boolean looksIncomplete(long groupID,String content) {
         if (service.config().splitMessageSuppressSecond <= 0) return false;
         String text = content == null ? "" : content.trim();
         if (text.isEmpty() || text.length() > service.config().splitMessageSuppressMaxChars) return false;
-        for (String name : addressNames()) {
+        for (String name : addressNames(groupID)) {
             if (name.length() >= 2 && text.endsWith(name)) return true;
         }
         String[] tails = new String[]{"，","、","和","与","跟","的","是",
@@ -149,11 +153,16 @@ public class RoleplayMessageContentService {
     }
 
     List<String> addressNames() {
+        return addressNames(0L);
+    }
+
+    List<String> addressNames(long groupID) {
+        RoleplayPersona persona = service.persona(groupID);
         List<String> names = new ArrayList<>();
-        if (service.persona().name != null && !service.persona().name.trim().isEmpty()) {
-            names.add(service.persona().name.trim());
+        if (persona.name != null && !persona.name.trim().isEmpty()) {
+            names.add(persona.name.trim());
         }
-        for (String alias : service.persona().aliases) {
+        for (String alias : persona.aliases) {
             if (alias != null && !alias.trim().isEmpty()) names.add(alias.trim());
         }
         String botName = service.plugin().getServer().getBotName();
@@ -168,6 +177,6 @@ public class RoleplayMessageContentService {
                         + "AND `isBot`=0 ORDER BY `ID` DESC LIMIT 1 OFFSET 1",
                 groupID,userID);
         if (rows == null || rows.isEmpty()) return false;
-        return looksIncomplete(service.safe(rows.get(0).getString("content")));
+        return looksIncomplete(groupID,service.safe(rows.get(0).getString("content")));
     }
 }

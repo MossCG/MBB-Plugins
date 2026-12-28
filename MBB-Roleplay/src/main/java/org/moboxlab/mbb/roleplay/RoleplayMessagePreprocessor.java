@@ -71,7 +71,7 @@ public class RoleplayMessagePreprocessor {
         boolean sameUserContinuation = service.isContinuation(groupID,event.getUserID());
         boolean justRepliedToSameUser = service.justRepliedToSameUser(groupID,event.getUserID());
         boolean groupActive = service.isGroupActive(groupID);
-        boolean interest = service.persona().matchesInterest(content);
+        boolean interest = service.persona(groupID).matchesInterest(content);
         boolean hasText = service.hasMeaningfulText(event.getMessage());
         boolean pureImage = hasImage && !hasText;
         RoleplayService.RecentImage currentImage = null;
@@ -87,7 +87,7 @@ public class RoleplayMessagePreprocessor {
                 addressedToOtherRole = service.isAddressedToOtherRole(event,content,selfID);
                 multiRoleAddress = service.isMultiRoleAddress(event,content,selfID);
                 direct = service.isDirect(event,content,selfID) || multiRoleAddress;
-                interest = service.persona().matchesInterest(content);
+                interest = service.persona(groupID).matchesInterest(content);
             }
         }
         RoleplayService.RecentImage replyImage = currentImage;
@@ -137,7 +137,8 @@ public class RoleplayMessagePreprocessor {
         signals.topicHint = topicFatigue.hint();
         signals.threadHint = thread.getString("hint");
         signals.threadTurn = thread.getString("turn");
-        String skipReason = RoleplayDecisionEngine.skipReason(service.config(),signals);
+        String skipReason = RoleplayDecisionEngine.skipReason(service.config(),signals,
+                service.groupBotLimitService().effectiveLimit(groupID));
         if (skipReason != null) return null;
         RoleplayEmotionService.LocalEvent emotionEvent = service.emotionService().observeMessage(
                 groupID,event.getUserID(),service.senderName(event),service.relationshipLabel(event,otherRoleBot),

@@ -115,7 +115,7 @@ public class RoleplayDrawNotifyService {
             List<String> targetAliases = readList(requestContext == null
                     ? null : requestContext.getJSONArray("targetAliases"));
             JSONArray messages = new JSONArray();
-            messages.add(service.message("system","你是角色 "+service.persona().name+"。"
+            messages.add(service.message("system","你是角色 "+service.persona(groupID).name+"。"
                     +(success ? "用户刚才要求生图，图片已经生成。"
                     : "用户刚才要求生图，但生图失败了。")
                     +"请用角色语气给发起者一句简短提醒，12 到 20 字以内，"
@@ -152,7 +152,7 @@ public class RoleplayDrawNotifyService {
                         +service.safe(response.getString("finishReason")));
                 return fallback;
             }
-            String wrong = wrongTargetMention(text,targetNames,targetAliases);
+            String wrong = wrongTargetMention(groupID,text,targetNames,targetAliases);
             if (!wrong.isEmpty()) {
                 service.plugin().getLogger().sendWarn("[角色] 生图提醒提到非目标角色 "+wrong
                         +"，使用安全兜底文案：原="+service.shortText(text,80));
@@ -173,9 +173,9 @@ public class RoleplayDrawNotifyService {
         return success ? "画好啦，"+subject+"这张快看看。" : "这次没画出"+subject+"，等下再试试。";
     }
 
-    private String wrongTargetMention(String text,List<String> targetNames,
+    private String wrongTargetMention(long groupID,String text,List<String> targetNames,
                                       List<String> targetAliases) {
-        RoleplayPersona persona = service.persona();
+        RoleplayPersona persona = service.persona(groupID);
         return wrongTargetMention(text,targetNames,targetAliases,persona.studentProfiles,
                 persona.name,persona.aliases);
     }

@@ -141,7 +141,15 @@ flowchart TD
 - 私聊图片与表情会先交给 `MBB-Vision` 生成描述，再进入私聊上下文；这与群聊共用识图开关和每小时限额。
 - 私聊模型可以在同一轮返回可选的 `memory` 字段，插件只把明确、长期有效的称呼、偏好、边界或相处方式写入 `visibility=private` 的记忆；群聊检索、记忆工具和长期记忆合并都只读取 `shared`，不会把私聊记忆带进群聊。
 - 好友长期记忆和普通私聊记忆是两层：前者是低频整理后的稳定关系档案，后者是模型在单轮可选的私有语义记忆。两者都不会进入其他用户的群聊资料。
-- 备份格式升级为 v10，包含统一大脑字段、`structuredContext`、`friendMemory`、`conversationContext` 和 `replyReviewOverrides`；旧备份仍可恢复，缺少新字段时按原兼容规则处理，不会清空未包含的群设置。
+- 备份格式升级为 v11，在 v10 基础上增加 `groupMemoryInjection`、`groupPersonas` 和 `groupBotLimits`；旧备份仍可恢复，缺少新字段时不会清空对应群设置。
+
+### 按群全局记忆注入
+
+`/role memory global-inject off` 只收窄当前群的读取边界：自动提示词不再装配
+`memory.short`、`memory.self`、`memory.long`、`memory.global`，但保留 `member.profile`、`friend.memory`、
+`context.structured`、`tool.memory`、最近聊天、表达、语料和知识库。`memory_search` 同步过滤共享短期记忆、
+共享长期记忆、全局永久记忆和 `self`，只返回当前群 `scopeType=group`、当前用户个人印象与好友档案。
+写入、长期记忆整理、全局永久记忆学习和后台合并不会停止；私聊和其他群保持原可见性。
 
 ### 追加式会话上下文
 
@@ -205,6 +213,7 @@ flowchart TD
 记忆表新增 `audience / sourceType / sourceId / confidence / validFrom / validUntil`。
 `RoleplayBrainMemoryService` 统一检索时始终按当前渠道、当前群和当前用户过滤，因此“一个大脑”不会变成所有用户共享一份公开记忆。
 `self` 记忆会以 `memory.self` 注入群聊，并在私聊动态块中注入；`group` 和 `user` 记忆不会跨边界进入错误渠道。
+当某群关闭全局记忆注入时，统一大脑检索在该群只保留 `group` 且 `scopeID=当前群` 的记录。
 
 其他插件可以通过 `MBB-Roleplay` 公共服务读写统一记忆：
 
@@ -280,6 +289,7 @@ brain_status
 - `blacklist`：按群用户黑名单和操作原因
 - `conversationContext`：追加式会话上下文及覆盖 profile 的独立压缩状态
 - `replyReviewOverrides`：按群保存的回复复核层显式覆盖
+- `groupMemoryInjection`、`groupPersonas`、`groupBotLimits`：按群全局记忆注入、persona 和互聊上限覆盖
 
 恢复时先自动备份当前记忆，再用指定文件覆盖记忆和情绪关系状态。恢复操作仅 `OWNER` 可用。
 

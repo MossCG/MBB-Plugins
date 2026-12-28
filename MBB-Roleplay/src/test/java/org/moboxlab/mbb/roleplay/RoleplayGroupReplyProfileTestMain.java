@@ -110,6 +110,8 @@ public class RoleplayGroupReplyProfileTestMain {
         check(result.resolution != null && result.resolution.effectiveTokenLimit == 32768
                         && "large".equals(result.resolution.contextStateProfile),
                 "set 后应按目标 profile 窗口计算有效预算");
+        check(backend.lastMinimumGroupID == GROUP_ID,
+                "群模型窗口校验必须按当前群有效 persona 计算稳定提示词");
 
         int saves = backend.saveCalls.get();
         result = service.set(GROUP_ID,"missing");
@@ -595,6 +597,7 @@ public class RoleplayGroupReplyProfileTestMain {
         private long now = 1000000L;
         private long globalTokenLimit = 1_000_000L;
         private long minimumContextWindow = 20_000L;
+        private long lastMinimumGroupID = -1L;
 
         @Override
         public String defaultProfile() {
@@ -634,7 +637,8 @@ public class RoleplayGroupReplyProfileTestMain {
         }
 
         @Override
-        public long minimumContextWindow() {
+        public long minimumContextWindow(long groupID) {
+            lastMinimumGroupID = groupID;
             return minimumContextWindow;
         }
     }

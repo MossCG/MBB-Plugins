@@ -31,17 +31,25 @@ public class RoleplayPromptAssembler {
     }
 
     public String stablePromptVersion(int batchCount) {
-        return RoleplayAiMetadata.fingerprint(buildStableSystemPrompt());
+        return stablePromptVersion(0L,batchCount);
+    }
+
+    public String stablePromptVersion(long groupID,int batchCount) {
+        return RoleplayAiMetadata.fingerprint(buildStableSystemPrompt(groupID));
     }
 
     public String buildStableSystemPrompt() {
-        return assembleStableMaterials()+stableRulesText()+toolPolicyText();
+        return buildStableSystemPrompt(0L);
+    }
+
+    public String buildStableSystemPrompt(long groupID) {
+        return assembleStableMaterials(groupID)+stableRulesText()+toolPolicyText();
     }
 
     public String buildSystemPrompt(long groupID,long userID,boolean otherRoleBot,
                                     String relationship,String speechPrompt,String messageText,
                                     RoleplayRouteDecision decision,int batchCount) {
-        return buildStableSystemPrompt()+"\n"
+        return buildStableSystemPrompt(groupID)+"\n"
                 +buildDynamicContext(groupID,userID,otherRoleBot,relationship,speechPrompt,
                 messageText,decision,batchCount);
     }
@@ -64,7 +72,7 @@ public class RoleplayPromptAssembler {
                 ? Collections.<String>emptyList()
                 : (decision == null ? service.skillRegistry().actionIds(service.config())
                 : decision.actions);
-        String stable = buildStableSystemPrompt()+outputFormatLead(batchCount);
+        String stable = buildStableSystemPrompt(groupID)+outputFormatLead(batchCount);
         int dynamicBudget = service.config().contextHardLimitEnable
                 ? Math.max(2000,service.config().promptTotalChars - stable.length()) : -1;
         if (budget != null) {
@@ -123,15 +131,16 @@ public class RoleplayPromptAssembler {
         return "我的 actions 只能从“可用技能”里列出的类型中选，没有合适的就留空数组。";
     }
 
-    private String assembleStableMaterials() {
+    private String assembleStableMaterials(long groupID) {
+        RoleplayPersona persona = service.persona(groupID);
         List<RoleplayMaterial> materials = new ArrayList<>();
         //角色设定是背景，不抢占当前对话和记忆的优先级
         materials.add(new RoleplayMaterial("persona.core",true,78,5000,
-                () -> service.persona().coreText()));
+                () -> persona.coreText()));
         materials.add(new RoleplayMaterial("persona.appearance",true,72,1000,
-                () -> service.persona().appearanceText()));
+                () -> persona.appearanceText()));
         materials.add(new RoleplayMaterial("students.brief",true,74,3000,
-                () -> service.studentBriefText()));
+                () -> service.studentBriefText(groupID,persona)));
         return RoleplayMaterialBudget.assemble(materials,null,0);
     }
 
@@ -217,7 +226,11 @@ public class RoleplayPromptAssembler {
     }
 
     public String styleAnchorPrompt(String messageText) {
-        String speechRules = service.persona().speechRuleText(messageText);
+        return styleAnchorPrompt(0L,messageText);
+    }
+
+    public String styleAnchorPrompt(long groupID,String messageText) {
+        String speechRules = service.persona(groupID).speechRuleText(messageText);
         return speechRules.isEmpty() ? "" : "我本轮的表达锚点（优先于角色资料里的文学描述）：\n"+speechRules;
     }
 
@@ -301,31 +314,33 @@ public class RoleplayPromptAssembler {
         materials.add(new RoleplayMaterial("context.structured",true,86,
                 config.structuredContextMaxChars,
                 () -> service.contextCompactor().promptText(groupID)));
-        materials.add(new RoleplayMaterial("memory.short",true,85,3000,
-                () -> shortMemoryPromptText(groupID)));
         materials.add(new RoleplayMaterial("tool.memory",true,83,
                 config.toolMemoryInjectMaxChars,
                 () -> service.toolMemoryService().promptText(groupID,userID,messageText)));
-        materials.add(new RoleplayMaterial("memory.self",true,82,
-                config.memoryRelevanceMaxChars,
-                () -> memoryDedup.filter("memory.self",
-                        service.brainMemoryService().selfPromptText(
-                        groupID,userID,memoryQuery,config.memoryRelevanceMaxChars),82)));
-        materials.add(new RoleplayMaterial("memory.long",true,81,config.memoryRelevanceMaxChars,
-                () -> memoryDedup.filter("memory.long",
-                        "长期记忆：\n"+service.longMemoryText(groupID,userID,memoryQuery),81)));
-        materials.add(new RoleplayMaterial("memory.global",true,79,
-                config.globalMemoryRelevanceMaxChars,
-                () -> memoryDedup.filter("memory.global",
-                        "全局永久记忆：\n"+service.globalMemoryService().promptText(
-                        memoryQuery,userID,config.globalMemoryRelevanceMaxChars),79)));
+        if (service.groupMemoryInjectionService().effectiveEnabled(groupID)) {
+            materials.add(new RoleplayMaterial("memory.short",true,85,3000,
+                    () -> shortMemoryPromptText(groupID)));
+            materials.add(new RoleplayMaterial("memory.self",true,82,
+                    config.memoryRelevanceMaxChars,
+                    () -> memoryDedup.filter("memory.self",
+                            service.brainMemoryService().selfPromptText(
+                            groupID,userID,memoryQuery,config.memoryRelevanceMaxChars),82)));
+            materials.add(new RoleplayMaterial("memory.long",true,81,config.memoryRelevanceMaxChars,
+                    () -> memoryDedup.filter("memory.long",
+                            "长期记忆：\n"+service.longMemoryText(groupID,userID,memoryQuery),81)));
+            materials.add(new RoleplayMaterial("memory.global",true,79,
+                    config.globalMemoryRelevanceMaxChars,
+                    () -> memoryDedup.filter("memory.global",
+                            "全局永久记忆：\n"+service.globalMemoryService().promptText(
+                            memoryQuery,userID,config.globalMemoryRelevanceMaxChars),79)));
+        }
         materials.add(new RoleplayMaterial("expression.approved",true,76,config.expressionInjectMaxChars,
                 () -> service.expressionService().promptText(groupID,messageText)));
         materials.add(new RoleplayMaterial("speech.corpus",true,60,1300,
                 () -> speechPrompt == null ? "" : speechPrompt));
         if (!service.knowledgeService().isStudentsLibraryEnabled()) {
             materials.add(new RoleplayMaterial("students.detail",false,80,4000,
-                    () -> service.persona().studentDetailText(messageText)));
+                    () -> service.persona(groupID).studentDetailText(messageText)));
         }
         for (RoleplayKnowledgeLibrary library : service.knowledgeService().enabledLibraries()) {
             materials.add(new RoleplayMaterial("kb."+library.id,false,

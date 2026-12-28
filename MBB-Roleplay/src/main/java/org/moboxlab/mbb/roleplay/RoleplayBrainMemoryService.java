@@ -202,6 +202,12 @@ public class RoleplayBrainMemoryService {
         return false;
     }
 
+    static boolean groupScopeAllowed(long groupID,String channel,String scopeType,long scopeID,
+                                     boolean globalEnabled) {
+        if (groupID <= 0 || !CHANNEL_GROUP.equals(channel) || globalEnabled) return true;
+        return SCOPE_GROUP.equals(scopeType) && scopeID == groupID;
+    }
+
     static String normalizeScope(String scope) {
         String value = safe(scope).trim().toLowerCase(Locale.ROOT);
         if (SCOPE_SHARED.equals(value) || SCOPE_USER.equals(value) || SCOPE_GROUP.equals(value)) {
@@ -258,6 +264,10 @@ public class RoleplayBrainMemoryService {
         for (JSONObject row : rows) {
             String scope = service.safe(row.getString("scopeType"));
             if (selfOnly && !SCOPE_SELF.equals(scope)) continue;
+            if (!groupScopeAllowed(groupID,channel,scope,row.getLongValue("scopeID"),
+                    service.groupMemoryInjectionService().effectiveEnabled(groupID))) {
+                continue;
+            }
             if (!canRead(row.getString("audience"),row.getString("visibility"),scope,
                     row.getLongValue("scopeID"),channel,userID,groupID)) {
                 continue;

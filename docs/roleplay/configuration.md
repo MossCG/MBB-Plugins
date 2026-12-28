@@ -38,6 +38,14 @@ persona 支持任意作品角色或原创角色，常用字段包括：
 /role persona reset <文件名>
 ```
 
+### 按群 persona
+
+群表 `personaFile` 保存当前群独立 persona，空值继承全局 `config.personaFile`。`/role persona group set <文件名>`
+只接受数据目录下单层 `.json` 并严格校验 `name` 非空；路径穿越、目录、缺失文件和解析失败不会修改旧值。
+`RoleplayGroupPersonaService` 缓存已解析 persona，文件被删除或损坏时限频告警并回退全局 persona，不写回数据库；
+文件恢复后自动生效。全局 persona 切换后无覆盖群跟随，有覆盖群保持自己的文件。群 persona 只改变该群
+角色设定、称呼、情绪基线、稳定提示词、生图和语料选择，不改变基于全局角色名的记忆/会话表命名空间。
+
 ## 固定系统提示词 JSON
 
 数据目录中的 `system-prompt.json` 与 `persona-*.json` 同级，承载群聊固定规则的全部普通段落。默认结构如下：
@@ -501,6 +509,21 @@ provider 为空或无法确认时不会误拒绝合法配置，明确不支持�
 profile 的摘要与游标。各群级文本调用的 provider `sessionId` 按实际生效 profile 隔离，切回原 profile
 时会恢复其原压缩状态和会话命名空间；私聊契约和视觉/向量调用的会话命名不改。
 
+### 按群全局记忆注入
+
+`plugin_mbb_roleplay_group.globalMemoryInjectEnabled` 默认 1；`/role memory global-inject off` 设为 0。
+关闭后不向当前群提示词注入 `memory.short`、`memory.self`、`memory.long`、`memory.global`，保留
+`member.profile`、`friend.memory`、`context.structured`、`tool.memory`、最近聊天、表达、语料和知识库。
+`memory_search` 同时过滤共享短期、共享长期、全局永久和 self，只返回当前群、个人印象和好友档案范围；
+群记忆、短期/长期写入、全局永久记忆学习和后台合并保持运行。私聊及其他群不受影响。
+
+### 按群机器人互聊上限
+
+全局 `/role bot max <1-10>` 继续写入 `maxConsecutiveOtherRoleMessages`。群表同名列使用 0 表示继承、
+1 到 10 表示群覆盖；`/role bot group-max status|set <1-10>|reset` 只操作当前群。
+`RoleplayMessagePreprocessor` 在调用 `RoleplayDecisionEngine.skipReason` 时传入该群实际生效值，
+不同群互不影响，私聊与非群作用域继续使用全局值。
+
 `replyReviewEnable` 默认 `true`。角色回复在发送前会经过 `RoleplayReplyReviewService` 统一复核和风格后处理：检查角色口吻、AI 味、总结腔、说教和重复；删除模型凭空生成的链接；单句超过 `replySegmentMaxChars` 时做压缩简写、换行或分成短句。复核返回合法 `rewrite` 时会使用改写文本，不再要求必须先低于 `replyReviewMinScore`。单条回复和合批段落默认都最多使用 5 行；分别由 `replyBeatMaxSegments` 和 `replyMaxSegments` 控制。`replyReviewProfile` 留空时使用 `aiProfile`。
 
 群管理员可用 `/role reply-review status|on|off` 为当前群覆盖 `replyReviewEnable`。覆盖保存在
@@ -706,10 +729,11 @@ typing 状态不会取消已经开始的 AI，只有真实消息到达才会清�
 `config.yml` 中缺失的配置项会自动补全。角色文件仍只在文件不存在时释放；如果要应用新版内置示例 persona，可以执行 `/role persona reset <文件名>`，或手动合并 `persona-*.json`。
 
 按群文本推理模型覆盖会在插件启动时通过 `ensureColumn` 自动为 `plugin_mbb_roleplay_group` 补上
-`replyProfile TEXT NOT NULL DEFAULT ''` 和 `replyReviewEnabled INTEGER NOT NULL DEFAULT -1`，并自动创建
+`replyProfile`、`replyReviewEnabled`、`globalMemoryInjectEnabled`、`personaFile` 和
+`maxConsecutiveOtherRoleMessages`，并自动创建
 `plugin_mbb_roleplay_conversation_profile_state` 独立状态表；不需要手动迁移，也不提升
 `configVersion`。旧群行的空值自动按继承 `aiProfile` 处理，旧 channel 摘要与游标继续作为默认状态。
-新版记忆备份 `version=10` 会在 `conversationContext.profileStates` 保存覆盖 profile 状态，并在
-`replyReviewOverrides` 保存群回复复核覆盖；恢复旧备份没有这些字段时不会清空现有群复核设置。
+新版记忆备份 `version=11` 会在 `conversationContext.profileStates` 保存覆盖 profile 状态，并保存
+群回复复核、全局记忆注入、persona 和互聊上限覆盖；恢复旧备份没有这些字段时不会清空现有群设置。
 
 情绪机制升级到配置结构版本 18 后，会自动创建 `plugin_mbb_roleplay_mood`、`plugin_mbb_roleplay_relation` 和 `plugin_mbb_roleplay_emotion_event` 三张表；黑名单机制会创建 `plugin_mbb_roleplay_blacklist`。免打扰名单会创建 `plugin_mbb_roleplay_quiet`，首次启用即自动建表，不需要迁移。旧记忆备份仍可恢复；包含 `emotion` 和 `blacklist` 字段的新备份会同时恢复情绪、用户关系和黑名单。该版本还会为已有关系表补齐小数累计字段，并自动迁移旧初始好感、每日变化上限和情绪分析单项上限。

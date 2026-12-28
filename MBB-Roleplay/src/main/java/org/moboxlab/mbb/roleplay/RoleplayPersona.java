@@ -59,45 +59,60 @@ public class RoleplayPersona {
     public int emotionBaselinePatience = 75;
 
     public static RoleplayPersona load(Plugin plugin,String fileName) {
-        RoleplayPersona persona = new RoleplayPersona();
         try {
-            String text = new String(Files.readAllBytes(Paths.get(plugin.getDataFolder()+"/"+fileName)),StandardCharsets.UTF_8);
-            JSONObject json = JSONObject.parseObject(text);
-            if (json == null) throw new IllegalArgumentException("角色设定不是合法 JSON");
-            persona.name = safe(json.getString("name"),"角色");
-            persona.identity = safe(json.getString("identity"),"");
-            persona.worldview = safe(json.getString("worldview"),"");
-            persona.school = safe(json.getString("school"),"");
-            persona.club = safe(json.getString("club"),"");
-            persona.appearance = safe(json.getString("appearance"),"");
-            persona.personality = safe(json.getString("personality"),"");
-            persona.speechStyle = safe(json.getString("speechStyle"),"");
-            persona.behavior = safe(json.getString("behavior"),"");
-            persona.catchphrases = readList(json.getJSONArray("catchphrases"));
-            persona.speechPatterns = readSpeechPatterns(json.getJSONArray("speechPatterns"));
-            persona.aliases = readList(json.getJSONArray("aliases"));
-            persona.memes = readList(json.getJSONArray("memes"));
-            if (persona.aliases.isEmpty()) {
-                persona.aliases.add(persona.name);
-            }
-            persona.interests = readList(json.getJSONArray("interests"));
-            persona.dislikes = readList(json.getJSONArray("dislikes"));
-            persona.imageTags = readList(json.getJSONArray("imageTags"));
-            persona.imageNegativeTags = readList(json.getJSONArray("imageNegativeTags"));
-            persona.relationships = readList(json.getJSONArray("relationships"));
-            persona.otherStudents = readList(json.getJSONArray("otherStudents"));
-            persona.terminology = readList(json.getJSONArray("terminology"));
-            persona.storyMemory = readList(json.getJSONArray("storyMemory"));
-            JSONObject emotionBaseline = json.getJSONObject("emotionBaseline");
-            if (emotionBaseline != null) {
-                persona.emotionBaselineValence = clamp(emotionBaseline.getIntValue("valence"),75);
-                persona.emotionBaselineEnergy = clamp(emotionBaseline.getIntValue("energy"),75);
-                persona.emotionBaselinePatience = clamp(emotionBaseline.getIntValue("patience"),75);
-            }
-            mergeSharedStudents(plugin,persona);
+            return loadFile(plugin,fileName,false);
         } catch (Exception e) {
             plugin.getLogger().sendWarn("读取角色设定失败："+e.getMessage());
+            return new RoleplayPersona();
         }
+    }
+
+    /**
+     * 严格读取 persona 文件，供群覆盖设置和运行时恢复使用。
+     */
+    static RoleplayPersona loadValidated(Plugin plugin,String fileName) throws Exception {
+        return loadFile(plugin,fileName,true);
+    }
+
+    private static RoleplayPersona loadFile(Plugin plugin,String fileName,
+                                            boolean requireName) throws Exception {
+        RoleplayPersona persona = new RoleplayPersona();
+        String text = new String(Files.readAllBytes(Paths.get(plugin.getDataFolder()+"/"+fileName)),StandardCharsets.UTF_8);
+        JSONObject json = JSONObject.parseObject(text);
+        if (json == null) throw new IllegalArgumentException("角色设定不是合法 JSON");
+        String loadedName = safe(json.getString("name"),"").trim();
+        if (requireName && loadedName.isEmpty()) {
+            throw new IllegalArgumentException("角色设定缺少有效 name");
+        }
+        persona.name = loadedName.isEmpty() ? "角色" : loadedName;
+        persona.identity = safe(json.getString("identity"),"");
+        persona.worldview = safe(json.getString("worldview"),"");
+        persona.school = safe(json.getString("school"),"");
+        persona.club = safe(json.getString("club"),"");
+        persona.appearance = safe(json.getString("appearance"),"");
+        persona.personality = safe(json.getString("personality"),"");
+        persona.speechStyle = safe(json.getString("speechStyle"),"");
+        persona.behavior = safe(json.getString("behavior"),"");
+        persona.catchphrases = readList(json.getJSONArray("catchphrases"));
+        persona.speechPatterns = readSpeechPatterns(json.getJSONArray("speechPatterns"));
+        persona.aliases = readList(json.getJSONArray("aliases"));
+        persona.memes = readList(json.getJSONArray("memes"));
+        if (persona.aliases.isEmpty()) persona.aliases.add(persona.name);
+        persona.interests = readList(json.getJSONArray("interests"));
+        persona.dislikes = readList(json.getJSONArray("dislikes"));
+        persona.imageTags = readList(json.getJSONArray("imageTags"));
+        persona.imageNegativeTags = readList(json.getJSONArray("imageNegativeTags"));
+        persona.relationships = readList(json.getJSONArray("relationships"));
+        persona.otherStudents = readList(json.getJSONArray("otherStudents"));
+        persona.terminology = readList(json.getJSONArray("terminology"));
+        persona.storyMemory = readList(json.getJSONArray("storyMemory"));
+        JSONObject emotionBaseline = json.getJSONObject("emotionBaseline");
+        if (emotionBaseline != null) {
+            persona.emotionBaselineValence = clamp(emotionBaseline.getIntValue("valence"),75);
+            persona.emotionBaselineEnergy = clamp(emotionBaseline.getIntValue("energy"),75);
+            persona.emotionBaselinePatience = clamp(emotionBaseline.getIntValue("patience"),75);
+        }
+        mergeSharedStudents(plugin,persona);
         return persona;
     }
 

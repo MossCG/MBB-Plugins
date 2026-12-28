@@ -38,7 +38,7 @@ public class RoleplayGroupReplyProfileService {
 
         long globalTokenLimit();
 
-        long minimumContextWindow();
+        long minimumContextWindow(long groupID);
     }
 
     public static class ProfileContext {
@@ -82,7 +82,7 @@ public class RoleplayGroupReplyProfileService {
     private final Object writeLock = new Object();
     private volatile Catalog catalog;
     private volatile long catalogTime;
-    private volatile long minimumContextWindowCache;
+    private final Map<Long,Long> minimumContextWindowCache = new ConcurrentHashMap<>();
 
     public RoleplayGroupReplyProfileService(RoleplayService service) {
         this(backend(service));
@@ -95,8 +95,12 @@ public class RoleplayGroupReplyProfileService {
     public void reload() {
         catalog = null;
         catalogTime = 0L;
-        minimumContextWindowCache = 0L;
+        minimumContextWindowCache.clear();
         warningTimes.clear();
+    }
+
+    public void invalidateContextWindowCache(long groupID) {
+        minimumContextWindowCache.remove(groupID);
     }
 
     public Resolution resolve(long groupID) {
@@ -116,7 +120,7 @@ public class RoleplayGroupReplyProfileService {
         result.globalTokenLimit = global;
         if (saved.isEmpty()) {
             applyEffective(result,configured,defaultInfo,global,"default","");
-            result.windowTooSmall = isKnownWindowTooSmall(result);
+            result.windowTooSmall = isKnownWindowTooSmall(result,groupID);
             return result;
         }
         if (current == null) {
@@ -140,7 +144,7 @@ public class RoleplayGroupReplyProfileService {
             return fallbackToDefault(result,groupID,configured,defaultInfo,global,
                     "已保存 profile 未配置有效的 contextWindow");
         }
-        if (savedInfo.contextWindow < minimumContextWindow()) {
+        if (savedInfo.contextWindow < minimumContextWindow(groupID)) {
             return fallbackToDefault(result,groupID,configured,defaultInfo,global,
                     "已保存 profile 的 contextWindow 过小");
         }
@@ -153,7 +157,7 @@ public class RoleplayGroupReplyProfileService {
         applyEffective(result,configured,defaultInfo,global,"default-fallback","");
         result.fallback = true;
         result.reason = reason;
-        result.windowTooSmall = isKnownWindowTooSmall(result);
+        result.windowTooSmall = isKnownWindowTooSmall(result,groupID);
         warnFallback(groupID,result.savedProfile,reason);
         return result;
     }
@@ -169,9 +173,9 @@ public class RoleplayGroupReplyProfileService {
         result.contextStateProfile = stateProfile == null ? "" : stateProfile;
     }
 
-    private boolean isKnownWindowTooSmall(Resolution resolution) {
+    private boolean isKnownWindowTooSmall(Resolution resolution,long groupID) {
         return resolution.effectiveContextWindow > 0
-                && resolution.effectiveContextWindow < minimumContextWindow();
+                && resolution.effectiveContextWindow < minimumContextWindow(groupID);
     }
 
     public JSONObject status(long groupID) {
@@ -233,7 +237,7 @@ public class RoleplayGroupReplyProfileService {
                         +"请先在 MBB-AI profiles.json 中补充后再试；当前群设置未修改";
                 return result;
             }
-            long minimum = minimumContextWindow();
+            long minimum = minimumContextWindow(groupID);
             if (info.contextWindow < minimum) {
                 result.message = "profile "+name+" 的 contextWindow="+info.contextWindow
                         +" Token 过小，当前配置至少需要 "+minimum
@@ -324,11 +328,11 @@ public class RoleplayGroupReplyProfileService {
         return false;
     }
 
-    private long minimumContextWindow() {
-        long cached = minimumContextWindowCache;
-        if (cached > 0L) return cached;
-        long computed = Math.max(1L,backend.minimumContextWindow());
-        minimumContextWindowCache = computed;
+    private long minimumContextWindow(long groupID) {
+        Long cached = minimumContextWindowCache.get(groupID);
+        if (cached != null && cached > 0L) return cached;
+        long computed = Math.max(1L,backend.minimumContextWindow(groupID));
+        minimumContextWindowCache.put(groupID,computed);
         return computed;
     }
 
@@ -470,8 +474,8 @@ public class RoleplayGroupReplyProfileService {
             }
 
             @Override
-            public long minimumContextWindow() {
-                String stable = service.promptAssembler().buildStableSystemPrompt();
+            public long minimumContextWindow(long groupID) {
+                String stable = service.promptAssembler().buildStableSystemPrompt(groupID);
                 return RoleplayContextBudget.minimumRequiredWindow(service.config(),stable.length());
             }
         };

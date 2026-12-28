@@ -27,6 +27,10 @@ public class RoleplayBotCommandHandler {
             return;
         }
         String action = args[2].toLowerCase();
+        if ("group-max".equals(action)) {
+            handleGroupMax(sender,args);
+            return;
+        }
         if ("chance".equals(action)) {
             if (args.length < 4) {
                 sender.sendMessage("用法：/role bot chance <0.3-1>");
@@ -82,7 +86,7 @@ public class RoleplayBotCommandHandler {
             handleBotCsv(sender,args,false);
             return;
         }
-        sender.sendMessage("用法：/role bot status | chance <0.3-1> | max <1-10> | qq | name");
+        sender.sendMessage("用法：/role bot status | chance <0.3-1> | max <1-10> | group-max status|set <1-10>|reset | qq | name");
     }
 
     void handleBotCsv(CommandSender sender,String[] args,boolean qq) {
@@ -146,12 +150,61 @@ public class RoleplayBotCommandHandler {
 
     void sendBotStatus(CommandSender sender) {
         RoleplayConfig config = command.plugin().getRoleplayConfig();
+        long groupID = sender == null ? 0L : sender.getGroupID();
+        RoleplayGroupBotLimitService.Resolution resolution =
+                command.service().groupBotLimitService().resolve(groupID);
+        String groupLine = groupID <= 0 ? "" : "\n本群连续上限覆盖："
+                +(resolution.groupOverride == RoleplayGroupBotLimitService.INHERIT
+                ? "继承全局" : resolution.groupOverride+" 条")
+                +"\n本群实际连续上限："+resolution.effectiveLimit+" 条（"+sourceText(resolution.source)+"）";
         sender.sendMessage("机器人互聊设置：\n"
                 +"接话概率："+config.otherRoleBotReplyChance+"\n"
                 +"连续上限："+config.maxConsecutiveOtherRoleMessages+" 条\n"
                 +"机器人 QQ："+(config.otherRoleBotQQs == null || config.otherRoleBotQQs.isEmpty()
                 ? "未配置" : config.otherRoleBotQQs)+"\n"
                 +"名称识别："+(config.otherRoleBotNames == null || config.otherRoleBotNames.isEmpty()
-                ? "未配置" : config.otherRoleBotNames));
+                ? "未配置" : config.otherRoleBotNames)+groupLine);
+    }
+
+    private void handleGroupMax(CommandSender sender,String[] args) {
+        long groupID = sender == null ? 0L : sender.getGroupID();
+        if (groupID <= 0) {
+            sender.sendMessage("请在群聊中使用。");
+            return;
+        }
+        String sub = args.length > 3 ? args[3].trim().toLowerCase() : "status";
+        RoleplayGroupBotLimitService service = command.service().groupBotLimitService();
+        RoleplayGroupBotLimitService.Resolution resolution = service.resolve(groupID);
+        if ("status".equals(sub)) {
+            sender.sendMessage("当前群机器人互聊连续上限："
+                    +"\n全局默认："+resolution.globalLimit+" 条"
+                    +"\n本群覆盖："+(resolution.groupOverride == 0
+                    ? "未设置（继承全局）" : resolution.groupOverride+" 条")
+                    +"\n实际生效："+resolution.effectiveLimit+" 条（"+sourceText(resolution.source)+"）");
+            return;
+        }
+        if ("set".equals(sub)) {
+            if (args.length < 5) {
+                sender.sendMessage("用法：/role bot group-max set <1-10>");
+                return;
+            }
+            try {
+                RoleplayGroupBotLimitService.OperationResult result =
+                        service.set(groupID,Integer.parseInt(args[4]));
+                sender.sendMessage(result.message);
+            } catch (Exception e) {
+                sender.sendMessage("次数必须是 1 到 10 的整数。");
+            }
+            return;
+        }
+        if ("reset".equals(sub)) {
+            sender.sendMessage(service.reset(groupID).message);
+            return;
+        }
+        sender.sendMessage("用法：/role bot group-max status|set <1-10>|reset");
+    }
+
+    private String sourceText(String source) {
+        return "group".equals(source) ? "本群覆盖" : "全局配置";
     }
 }

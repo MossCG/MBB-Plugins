@@ -230,7 +230,7 @@ public class RoleplayImageContextService {
             } else if ("at".equals(type)) {
                 builder.append("@").append(data == null ? "" : service.safe(data.getString("qq")));
             } else if ("image".equals(type) || "mface".equals(type)) {
-                builder.append(describeImageSegment(vision,type,data,context,currentImage,
+                builder.append(describeImageSegment(vision,groupID,type,data,context,currentImage,
                         hubKey(groupID,event.getMessageID(),i)));
             } else if ("face".equals(type)) {
                 builder.append("[表情]");
@@ -263,7 +263,7 @@ public class RoleplayImageContextService {
             if ("text".equals(type)) {
                 builder.append(data == null ? "" : service.safe(data.getString("text")));
             } else if ("image".equals(type) || "mface".equals(type)) {
-                builder.append(describeImageSegment(vision,type,data,context,null,
+                builder.append(describeImageSegment(vision,0L,type,data,context,null,
                         privateHubKey(userID,event.getMessageID(),i)));
             } else if ("face".equals(type)) {
                 builder.append("[表情]");
@@ -273,7 +273,7 @@ public class RoleplayImageContextService {
         return enriched.isEmpty() ? context : enriched;
     }
 
-    String describeImageSegment(PluginService vision,String type,JSONObject data,String context,
+    String describeImageSegment(PluginService vision,long groupID,String type,JSONObject data,String context,
                                         RoleplayService.RecentImage currentImage,String hubKey) {
         boolean sticker = isStickerSegment(type,data);
         JSONObject params = new JSONObject(true);
@@ -284,7 +284,7 @@ public class RoleplayImageContextService {
         params.put("url",data == null ? "" : service.safe(data.getString("url")));
         params.put("file",data == null ? "" : service.safe(data.getString("file")));
         params.put("context",context);
-        params.put("reference",service.visionReferenceText());
+        params.put("reference",service.visionReferenceText(groupID));
         params.put("profile",service.config().imageUnderstandingProfile);
         JSONObject result = service.hubService().describe(vision,params,hubKey);
         if (result == null || !result.getBooleanValue("status")) {

@@ -32,8 +32,9 @@ public class RoleplayAddressService {
     boolean mentionsSelfRole(GroupMessageEvent event,String content,long selfID) {
         if (isMentioningSelf(event,selfID)) return true;
         String text = service.normalizeAddressText(content);
-        if (service.containsRoleAlias(text,service.persona().name)) return true;
-        for (String alias : service.persona().aliases) {
+        RoleplayPersona persona = service.persona(event == null ? 0L : event.getGroupID());
+        if (service.containsRoleAlias(text,persona.name)) return true;
+        for (String alias : persona.aliases) {
             if (service.containsRoleAlias(text,alias)) return true;
         }
         return service.containsRoleAlias(text,service.plugin().getServer().getBotName());
@@ -55,9 +56,10 @@ public class RoleplayAddressService {
         }
         String text = service.normalizeAddressText(content);
         String names = service.config().otherRoleBotNames;
+        long groupID = event == null ? 0L : event.getGroupID();
         for (String item : names.split(",")) {
             String name = item.trim();
-            if (name.isEmpty() || service.isOwnRoleName(name)) continue;
+            if (name.isEmpty() || service.isOwnRoleName(groupID,name)) continue;
             if (service.containsRoleAlias(text,name)) return true;
         }
         return false;
@@ -101,8 +103,9 @@ public class RoleplayAddressService {
         if (mentionedOther) return false;
 
         String text = content == null ? "" : content.trim();
-        if (service.startsWithAlias(text,service.persona().name) || service.startsWithAlias(text,service.plugin().getServer().getBotName())) return true;
-        for (String alias : service.persona().aliases) {
+        RoleplayPersona persona = service.persona(event == null ? 0L : event.getGroupID());
+        if (service.startsWithAlias(text,persona.name) || service.startsWithAlias(text,service.plugin().getServer().getBotName())) return true;
+        for (String alias : persona.aliases) {
             if (service.startsWithAlias(text,alias)) return true;
         }
 

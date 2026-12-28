@@ -149,8 +149,8 @@ public class RoleplaySystemPromptTemplateTestMain {
         check(!assemblerSource.contains("下面所有规则都在描述我自己")
                         && !assemblerSource.contains("拥抱、牵手、贴贴、依偎")
                         && assemblerSource.contains("template.render(service.config()")
-                        && assemblerSource.contains("fingerprint(buildStableSystemPrompt())")
-                        && assemblerSource.contains("assembleStableMaterials()+stableRulesText()+toolPolicyText()"),
+                        && assemblerSource.contains("fingerprint(buildStableSystemPrompt(groupID))")
+                        && assemblerSource.contains("assembleStableMaterials(groupID)+stableRulesText()+toolPolicyText()"),
                 "群聊稳定提示词必须以已加载模板为运行时真源，不能在 Java 保留整段固定文案");
     }
 

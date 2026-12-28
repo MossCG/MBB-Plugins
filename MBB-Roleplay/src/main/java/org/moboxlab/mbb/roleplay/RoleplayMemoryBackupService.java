@@ -30,7 +30,7 @@ public class RoleplayMemoryBackupService {
         try {
             File directory = backupDirectory();
             JSONObject root = new JSONObject(true);
-            root.put("version",10);
+            root.put("version",11);
             root.put("type","mbb-roleplay-memory-backup");
             root.put("createTime",System.currentTimeMillis());
             root.put("reason",service.safe(reason));
@@ -44,6 +44,9 @@ public class RoleplayMemoryBackupService {
             root.put("friendMemory",service.friendMemoryService().exportAll());
             root.put("conversationContext",service.conversationContextService().exportAll());
             root.put("replyReviewOverrides",service.groupReplyReviewService().exportOverrides());
+            root.put("groupMemoryInjection",service.groupMemoryInjectionService().exportOverrides());
+            root.put("groupPersonas",service.groupPersonaService().exportOverrides());
+            root.put("groupBotLimits",service.groupBotLimitService().exportOverrides());
             String name = "memory-backup-"
                     +new SimpleDateFormat("yyyyMMdd-HHmmss-SSS",Locale.CHINA).format(new Date())
                     +".json";
@@ -113,6 +116,12 @@ public class RoleplayMemoryBackupService {
                     : conversationContext.getJSONArray("profileStates");
             boolean hasReplyReviewOverrides = root.containsKey("replyReviewOverrides");
             JSONArray replyReviewOverrides = root.getJSONArray("replyReviewOverrides");
+            boolean hasGroupMemoryInjection = root.containsKey("groupMemoryInjection");
+            JSONArray groupMemoryInjection = root.getJSONArray("groupMemoryInjection");
+            boolean hasGroupPersonas = root.containsKey("groupPersonas");
+            JSONArray groupPersonas = root.getJSONArray("groupPersonas");
+            boolean hasGroupBotLimits = root.containsKey("groupBotLimits");
+            JSONArray groupBotLimits = root.getJSONArray("groupBotLimits");
             backupAllMemories("before-restore-"+name);
             service.storage().update("DELETE FROM `"+RoleplayService.MEMORY_TABLE+"`");
             service.storage().update("DELETE FROM `"+RoleplayService.STATE_TABLE+"`");
@@ -130,6 +139,15 @@ public class RoleplayMemoryBackupService {
             }
             if (hasReplyReviewOverrides) {
                 service.groupReplyReviewService().restoreOverrides(replyReviewOverrides);
+            }
+            if (hasGroupMemoryInjection) {
+                service.groupMemoryInjectionService().restoreOverrides(groupMemoryInjection);
+            }
+            if (hasGroupPersonas) {
+                service.groupPersonaService().restoreOverrides(groupPersonas);
+            }
+            if (hasGroupBotLimits) {
+                service.groupBotLimitService().restoreOverrides(groupBotLimits);
             }
             int shortSaved = restoreShortTerm(shortTerm);
             int contextSaved = service.contextCompactor().restoreAll(structuredContext);
@@ -151,12 +169,19 @@ public class RoleplayMemoryBackupService {
                     ? 0 : conversationProfileStates.size());
             result.put("replyReviewOverrides",replyReviewOverrides == null
                     ? 0 : replyReviewOverrides.size());
+            result.put("groupMemoryInjection",groupMemoryInjection == null
+                    ? 0 : groupMemoryInjection.size());
+            result.put("groupPersonas",groupPersonas == null ? 0 : groupPersonas.size());
+            result.put("groupBotLimits",groupBotLimits == null ? 0 : groupBotLimits.size());
             service.plugin().getLogger().sendInfo("[记忆] 已从 "+name+" 恢复记忆：短期 "+shortSaved
                     +" 条，结构化上下文 "+contextSaved+" 条，长期 "+longSaved+" 条，永久 "
                     +(globalMemory == null ? 0 : globalMemory.size())+" 条，好友 "
                     +(friendMemory == null ? 0 : friendMemory.size())+" 条，追加上下文 "
                     +conversationSaved+" 条，群回复复核覆盖 "
-                    +(replyReviewOverrides == null ? 0 : replyReviewOverrides.size())+" 条");
+                    +(replyReviewOverrides == null ? 0 : replyReviewOverrides.size())+" 条，群记忆注入 "
+                    +(groupMemoryInjection == null ? 0 : groupMemoryInjection.size())+" 条，群 persona "
+                    +(groupPersonas == null ? 0 : groupPersonas.size())+" 条，群互聊上限 "
+                    +(groupBotLimits == null ? 0 : groupBotLimits.size())+" 条");
             return result;
         } catch (Exception e) {
             service.plugin().getLogger().sendException(e);

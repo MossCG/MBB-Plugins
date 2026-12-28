@@ -108,6 +108,9 @@ public class RoleplayService {
     private final RoleplayGroupStatusService groupStatusService;
     private final RoleplayGroupReplyProfileService groupReplyProfileService;
     private final RoleplayGroupReplyReviewService groupReplyReviewService;
+    private final RoleplayGroupMemoryInjectionService groupMemoryInjectionService;
+    private final RoleplayGroupPersonaService groupPersonaService;
+    private final RoleplayGroupBotLimitService groupBotLimitService;
     private final RoleplayMessagePreprocessor messagePreprocessor;
     private final RoleplaySchemaService schemaService;
     private final RoleplayExecutorService executorService;
@@ -301,7 +304,7 @@ public class RoleplayService {
         this.timeService = new RoleplayTimeService(config);
         this.todoService = new RoleplayTodoService(plugin,this,reminderService,timeService);
         this.globalMemoryService = new RoleplayGlobalMemoryService(plugin,config,this);
-        this.speechCorpusService = new RoleplaySpeechCorpusService(plugin,config);
+        this.speechCorpusService = new RoleplaySpeechCorpusService(plugin,config,this);
         this.knowledgeService = new RoleplayKnowledgeService(plugin,config);
         this.actionService = new RoleplayActionService(plugin);
         this.memberService = new RoleplayMemberService(plugin,config);
@@ -351,6 +354,9 @@ public class RoleplayService {
         this.groupStatusService = new RoleplayGroupStatusService(this);
         this.groupReplyProfileService = new RoleplayGroupReplyProfileService(this);
         this.groupReplyReviewService = new RoleplayGroupReplyReviewService(this);
+        this.groupMemoryInjectionService = new RoleplayGroupMemoryInjectionService(this);
+        this.groupPersonaService = new RoleplayGroupPersonaService(this);
+        this.groupBotLimitService = new RoleplayGroupBotLimitService(this);
         this.messagePreprocessor = new RoleplayMessagePreprocessor(this);
         this.schemaService = new RoleplaySchemaService(this);
         this.executorService = new RoleplayExecutorService(this);
@@ -372,6 +378,7 @@ public class RoleplayService {
 
     public void init() {
         schemaService.initSchema();
+        groupPersonaService.reload(config,persona);
         conversationContextService.init();
         memoryDedupService.init();
         activityScheduler.init();
@@ -409,6 +416,9 @@ public class RoleplayService {
     public void reload(RoleplayConfig config,RoleplayPersona persona) {
         this.config = config;
         this.persona = persona;
+        groupMemoryInjectionService.reload();
+        groupPersonaService.reload(config,persona);
+        groupBotLimitService.reload();
         promptAssembler.reload();
         groupReplyProfileService.reload();
         groupReplyReviewService.reload();
@@ -810,6 +820,17 @@ public class RoleplayService {
         return persona;
     }
 
+    RoleplayPersona persona(long groupID) {
+        return groupID <= 0 || groupPersonaService == null
+                ? persona : groupPersonaService.persona(groupID);
+    }
+
+    String personaFile(long groupID) {
+        return groupID <= 0 || groupPersonaService == null
+                ? (config == null ? "" : config.personaFile)
+                : groupPersonaService.effectiveFile(groupID);
+    }
+
     RoleplayAttentionService attentionService() {
         return attentionService;
     }
@@ -857,6 +878,18 @@ public class RoleplayService {
 
     RoleplayGroupReplyReviewService groupReplyReviewService() {
         return groupReplyReviewService;
+    }
+
+    RoleplayGroupMemoryInjectionService groupMemoryInjectionService() {
+        return groupMemoryInjectionService;
+    }
+
+    RoleplayGroupPersonaService groupPersonaService() {
+        return groupPersonaService;
+    }
+
+    RoleplayGroupBotLimitService groupBotLimitService() {
+        return groupBotLimitService;
     }
 
     boolean replyReviewEnabled(long groupID) {
@@ -1314,6 +1347,10 @@ public class RoleplayService {
         return textUtils.isOwnRoleName(name);
     }
 
+    boolean isOwnRoleName(long groupID,String name) {
+        return textUtils.isOwnRoleName(groupID,name);
+    }
+
     String joinArray(JSONArray array) {
         return textUtils.joinArray(array);
     }
@@ -1717,8 +1754,16 @@ public class RoleplayService {
         return promptMaterialService.studentBriefText();
     }
 
+    String studentBriefText(long groupID,RoleplayPersona persona) {
+        return promptMaterialService.studentBriefText(groupID,persona);
+    }
+
     String visionReferenceText() {
         return promptMaterialService.visionReferenceText();
+    }
+
+    String visionReferenceText(long groupID) {
+        return promptMaterialService.visionReferenceText(groupID);
     }
 
     String speechPrompt(long groupID,long userID,String content,boolean otherRoleBot,
@@ -1761,6 +1806,10 @@ public class RoleplayService {
 
     boolean looksIncomplete(String content) {
         return contentService.looksIncomplete(content);
+    }
+
+    boolean looksIncomplete(long groupID,String content) {
+        return contentService.looksIncomplete(groupID,content);
     }
 
     boolean completesPreviousIncomplete(long groupID,long userID) {

@@ -158,15 +158,16 @@ public class RoleplayMemoryUpdateService {
     }
 
     private String memorySystemPrompt(long groupID,boolean retry) {
-        String identity = service.safe(service.persona().identity).trim();
+        RoleplayPersona persona = service.persona(groupID);
+        String identity = service.safe(persona.identity).trim();
         while (identity.endsWith("。") || identity.endsWith(".") || identity.endsWith("！")
                 || identity.endsWith("!") || identity.endsWith("？") || identity.endsWith("?")) {
             identity = identity.substring(0,identity.length() - 1).trim();
         }
         return "你是角色扮演插件的记忆整理器。"
-                +"当前角色："+service.persona().name
+                +"当前角色："+persona.name
                 +(identity.isEmpty() ? "" : "。角色自述："+identity)+"。"
-                +"必须始终以"+service.persona().name+"的第一人称角色视角整理记忆，区分“角色自己做过/说过”、"
+                +"必须始终以"+persona.name+"的第一人称角色视角整理记忆，区分“角色自己做过/说过”、"
                 +"“别人对角色做过/说过”和“角色对别人的印象”，不要把群友视角当成角色自己的经历。"
                 +(retry ? "上一次输出无法解析。现在必须只输出一个合法 JSON 对象，"
                 +"不要输出任何解释、标题、Markdown、代码块或思考过程。" : "只输出 JSON，不要 Markdown。")
@@ -705,9 +706,10 @@ public class RoleplayMemoryUpdateService {
     private List<JSONObject> mergeLongMemoryBatch(PluginService ai,long groupID,
                                                    List<JSONObject> batch,int round,
                                                    int batchNo,int batchCount) {
+        RoleplayPersona persona = service.persona(groupID);
         JSONArray messages = new JSONArray();
         messages.add(service.message("system","你是角色扮演插件的长期记忆整理器。只处理当前这一批记忆，"
-                +"当前角色："+service.persona().name+"。整理时必须基于"+service.persona().name+"的角色视角，"
+                +"当前角色："+persona.name+"。整理时必须基于"+persona.name+"的角色视角，"
                 +"明确区分角色自己的行为、别人对角色说过的话、以及角色对别人的印象。"
                 +"请合并重复或高度相似的内容，保留群内氛围、群梗、角色行为和重要事件（含群员做过的事情），"
                 +"不要因为压缩而丢失关键内容。角色没有父亲，任何“自称是角色爸爸”的内容都要丢弃；"

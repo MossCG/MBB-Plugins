@@ -59,7 +59,7 @@ tool_search
 | `time_calc` | 按角色时区计算当前时间、加减时间、时间差和倒计时 |
 | `todo_add` / `todo_list` / `todo_done` / `todo_snooze` | 用户待办、角色自身待办与提醒联动 |
 | `history_search` | 搜索当前群消息流水 |
-| `memory_search` | 按主题检索跨群短期、长期、永久和个人记忆，可选 `userID`，默认当前发言人 |
+| `memory_search` | 按主题检索当前群、个人和好友记忆；群关闭全局注入时自动过滤跨群/全局层，可选 `userID` |
 | `kb_search` | 检索已启用的知识库，返回条目、小节与正文 |
 | `slang_search` | 查询本地网络用语 JSON 词集，返回含义、使用语境、禁用语境、风险等级和优先级 |
 | `meme_search` | 怀疑对方在使用已有网络梗时，查询梗Wiki公开词条，返回标题、摘要、标签、风险标记和来源链接 |
@@ -88,9 +88,11 @@ tool_search
 | `message_send` | 工具处理期间追加发送一条短消息 |
 | `end_turn` | 本轮保持沉默并立即结束 |
 
-`memory_search` 用于补充常驻注入之外的按需回忆。它会同时返回 `shortTerm`、`profile`、
-`longTerm` 和 `global` 四部分，并受 `toolResultMaxChars` 单次预算约束；个人记忆默认查询当前
-发言人，也可以传 `userID` 查询指定群员。该工具在只读检索批次中可和其他查询工具并行执行。
+`memory_search` 用于补充常驻注入之外的按需回忆。开启全局注入时会返回 `shortTerm`、`profile`、
+`selfMemory`、`brainMatches`、`friendMemory`、`longTerm` 和 `global`，并受 `toolResultMaxChars`
+预算约束；个人记忆默认查询当前发言人，也可以传 `userID` 查询指定群员。群设置
+`/role memory global-inject off` 后不再返回跨群短期、共享长期、永久和 self，仅保留当前群
+`brainMatches`、个人印象和当前用户好友档案。该工具在只读检索批次中可和其他查询工具并行执行。
 
 `profile_update` 只用于用户明确纠正自己的称呼、喜好、不喜欢或相处边界；普通群员只能修改
 自己的档案，owner 才能指定其他 QQ。不要根据群昵称猜测身份并直接改写档案。

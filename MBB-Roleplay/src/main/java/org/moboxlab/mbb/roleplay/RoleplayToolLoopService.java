@@ -840,7 +840,8 @@ public class RoleplayToolLoopService {
         }
         try {
             RoleplayContextBudget budget = RoleplayContextBudget.fromParams(service,turn.params);
-            String stablePrompt = service.promptAssembler().buildStableSystemPrompt();
+            String stablePrompt = service.promptAssembler().buildStableSystemPrompt(
+                    turn.context.groupID);
             JSONArray messages;
             if (service.config().conversationAppendEnable) {
                 if (turn.messages != null) {

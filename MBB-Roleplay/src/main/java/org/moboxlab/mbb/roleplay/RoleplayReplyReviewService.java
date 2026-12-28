@@ -59,14 +59,15 @@ public class RoleplayReplyReviewService {
             String styleTrigger = RoleplayStyleDetector.reason(service.config(),reply,proactive);
             String moodLabel = groupID <= 0 ? "私聊"
                     : service.emotionService().mood(groupID).label;
+            RoleplayPersona persona = service.persona(groupID);
             JSONArray messages = new JSONArray();
             messages.add(service.message("system",
-                    reviewPrompt(maxLines,moodLabel)));
+                    reviewPrompt(maxLines,moodLabel,persona)));
             JSONObject input = new JSONObject(true);
             input.put("message",service.safe(content));
             input.put("reply",service.safe(reply));
             input.put("addressed",decision == null ? "" : service.safe(decision.addressed));
-            input.put("speechRules",service.persona().speechRuleText(content));
+            input.put("speechRules",persona.speechRuleText(content));
             input.put("styleTrigger",styleTrigger);
             input.put("singleLimit",service.config().replySegmentMaxChars);
             input.put("maxLines",Math.max(1,maxLines));
@@ -78,7 +79,7 @@ public class RoleplayReplyReviewService {
                     ? service.config().aiProfile : service.config().replyReviewProfile.trim();
             String profile = service.groupReplyProfileService().operationProfile(groupID,fallback);
             String sessionId = "roleplay-review-"
-                    +Integer.toHexString(service.persona().name.hashCode());
+                    +Integer.toHexString(persona.name.hashCode());
             if (groupID > 0L) {
                 sessionId = sessionId+"-group-"+groupID;
                 sessionId = RoleplayGroupReplyProfileService.isolateSessionId(sessionId,profile);
@@ -137,8 +138,7 @@ public class RoleplayReplyReviewService {
         }
     }
 
-    private String reviewPrompt(int maxLines,String moodLabel) {
-        RoleplayPersona persona = service.persona();
+    private String reviewPrompt(int maxLines,String moodLabel,RoleplayPersona persona) {
         StringBuilder builder = new StringBuilder();
         builder.append("【任务】\n")
                 .append("你是角色回复复核器兼风格后处理器，只输出 JSON，不要解释。\n\n")

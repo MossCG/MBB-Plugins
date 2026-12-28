@@ -15,9 +15,9 @@ public class RoleplayMoodService {
     RoleplayEmotionService.MoodState defaultMood(long groupID) {
         RoleplayEmotionService.MoodState mood = new RoleplayEmotionService.MoodState();
         mood.groupID = groupID;
-        mood.valence = service.baselineValence();
-        mood.energy = service.baselineEnergy();
-        mood.patience = service.baselinePatience();
+        mood.valence = service.baselineValence(groupID);
+        mood.energy = service.baselineEnergy(groupID);
+        mood.patience = service.baselinePatience(groupID);
         mood.label = service.moodLabel(mood);
         mood.lastDecayTime = System.currentTimeMillis();
         mood.updateTime = mood.lastDecayTime;
@@ -34,9 +34,9 @@ public class RoleplayMoodService {
         long steps = (now - mood.lastDecayTime) / interval;
         if (steps <= 0) return;
         int count = (int) Math.min(120,steps);
-        mood.valence = service.moveToward(mood.valence,service.baselineValence(),count);
-        mood.energy = service.moveToward(mood.energy,service.baselineEnergy(),count);
-        mood.patience = service.moveToward(mood.patience,service.baselinePatience(),count);
+        mood.valence = service.moveToward(mood.valence,service.baselineValence(mood.groupID),count);
+        mood.energy = service.moveToward(mood.energy,service.baselineEnergy(mood.groupID),count);
+        mood.patience = service.moveToward(mood.patience,service.baselinePatience(mood.groupID),count);
         mood.label = service.moodLabel(mood);
         if (now - mood.lastEventTime > 7200000L) mood.reason = "";
         mood.lastDecayTime += steps * interval;

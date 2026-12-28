@@ -279,7 +279,7 @@ public class RoleplayTurnProcessor {
                 content,imageContext,generation,otherRoleBot,decision,emotionEvent);
         pending.stickerEmotion = service.recentStickerEmotion(groupID,event.getUserID());
         //结尾正好是角色名字或悬挂连接词时，判定为还没说完的半句，等同一用户补充
-        pending.incomplete = service.looksIncomplete(content);
+        pending.incomplete = service.looksIncomplete(groupID,content);
         pending.hardDeadline = System.currentTimeMillis() + service.config().stickerAttachMaxWaitSecond * 1000L;
         pendingTurnMap.put(key,pending);
         //事件驱动等待：表情包在等待前就已经附带时不再空等窗口

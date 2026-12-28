@@ -29,7 +29,7 @@ public class RoleplayRoutingService {
             traceDecision(ruleDecision,event,groupID,content,"rule");
             return ruleDecision;
         }
-        RoleplayRouteDecision routed = service.router().route(service.config(),service.persona(),service.skillRegistry(),service.state(groupID),
+        RoleplayRouteDecision routed = service.router().route(service.config(),service.persona(groupID),service.skillRegistry(),service.state(groupID),
                 content,service.senderName(event),service.relationshipLabel(event,signals.otherRoleBot),
                 service.contextService().recentContext(groupID),emotionRouterText(groupID,event.getUserID(),
                         signals.otherRoleBot),addressingHint(event,groupID,signals),

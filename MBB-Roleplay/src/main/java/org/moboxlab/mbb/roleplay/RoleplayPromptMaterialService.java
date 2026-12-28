@@ -39,11 +39,19 @@ public class RoleplayPromptMaterialService {
     }
 
     String studentBriefText() {
-        if (!service.knowledgeService().isStudentsLibraryEnabled()) return service.persona().studentBriefText();
-        if (service.persona().otherStudents.isEmpty()) return "";
+        return studentBriefText(0L);
+    }
+
+    String studentBriefText(long groupID) {
+        return studentBriefText(groupID,service.persona(groupID));
+    }
+
+    String studentBriefText(long groupID,RoleplayPersona persona) {
+        if (!service.knowledgeService().isStudentsLibraryEnabled()) return persona.studentBriefText();
+        if (persona.otherStudents.isEmpty()) return "";
         StringBuilder builder = new StringBuilder("了解的学生：");
         boolean first = true;
-        for (String item : service.persona().otherStudents) {
+        for (String item : persona.otherStudents) {
             String text = service.safe(item).trim();
             if (text.isEmpty()) continue;
             String name = text;
@@ -60,9 +68,14 @@ public class RoleplayPromptMaterialService {
     }
 
     String visionReferenceText() {
-        String text = service.knowledgeService().visionReferenceText(service.persona().name,service.persona().appearance,
+        return visionReferenceText(0L);
+    }
+
+    String visionReferenceText(long groupID) {
+        RoleplayPersona persona = service.persona(groupID);
+        String text = service.knowledgeService().visionReferenceText(persona.name,persona.appearance,
                 service.config().visionReferenceMaxChars);
-        return text.isEmpty() ? service.persona().visionReferenceText() : text;
+        return text.isEmpty() ? persona.visionReferenceText() : text;
     }
 
     String speechEmotionHint(long groupID,long userID,boolean otherRoleBot) {
@@ -94,7 +107,7 @@ public class RoleplayPromptMaterialService {
 
     String speechPrompt(long groupID,long userID,String content,boolean otherRoleBot,
                                 RoleplayRouteDecision decision) {
-        return service.speechCorpusService().promptText(content,service.contextService().recentContext(groupID),
+        return service.speechCorpusService().promptText(groupID,content,service.contextService().recentContext(groupID),
                 speechEmotionHint(groupID,userID,otherRoleBot),speechScene(content,decision));
     }
 }

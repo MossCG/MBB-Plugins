@@ -60,6 +60,8 @@
 
 `/role reply-review` 仅在群聊中可用，并且只操作当前群。`status` 同时显示全局配置、本群覆盖、实际状态和来源；`on` / `off` 写入本群覆盖。关闭后，本群回复不再发送复核 AI 请求或执行复核层改写，但结构解析、去舞台化清洗、链接过滤、句号规范化和最终分句等发送前本地兜底仍保留。`/role review [now]` 仍是每日复盘命令，与本命令互不影响。
 
+`/role persona group` 仅群聊可用并只改当前群：`set` 只接受数据目录下单层 `.json` 且 `name` 非空的 persona；`reset` 恢复继承全局。`/role memory global-inject off` 只关闭当前群跨群/全局记忆的注入和主动检索，个人印象、好友长期记忆、群内上下文和群记忆仍保留，记忆写入与后台全局合并不会停止。`/role bot group-max` 只覆盖当前群机器人互聊连续上限，全局 `/role bot max` 保持原行为。
+
 | `/role member [QQ\|@群友]` | `BOT_ADMIN` | 查看角色对某个群员的个人印象，不填参数则看自己 |
 | `/role member clear <QQ\|@群友>` | `BOT_ADMIN` | 清空对某个群员的个人印象 |
 | `/role member friendclear <QQ\|@群友>` | `BOT_ADMIN` | 清空指定用户的好友长期记忆 |
@@ -74,6 +76,7 @@
 | `/role bot` | `BOT_ADMIN` | 查看机器人互聊设置 |
 | `/role bot chance <0.3-1>` | `BOT_ADMIN` | 设置其他角色机器人的接话概率 |
 | `/role bot max <1-10>` | `BOT_ADMIN` | 设置无人插话时的连续回应上限 |
+| `/role bot group-max status\|set <1-10>\|reset` | `BOT_ADMIN` | 查看、设置或清除本群机器人互聊连续回应上限，仅当前群生效 |
 | `/role bot qq ...` | `BOT_ADMIN` | 查看、增删或清空其他角色机器人 QQ，增删时可艾特机器人 |
 | `/role bot name ...` | `BOT_ADMIN` | 查看、增删、重置或清空名称识别关键词 |
 | `/role context [status\|compact\|clear]` | `BOT_ADMIN` | 查看实际 profile 窗口、全局/有效窗口和预算占用，或压缩、清空当前群上下文 |
@@ -84,9 +87,11 @@
 | `/role memory restore <文件名>` | `OWNER` | 从备份文件恢复全部记忆 |
 | `/role memory timeline [页码]` | `BOT_ADMIN` | 按事件时间倒序查看长期记忆时间线 |
 | `/role memory conflicts [条数]` | `BOT_ADMIN` | 查看因冲突被归档的长期记忆 |
+| `/role memory global-inject [status\|on\|off]` | `BOT_ADMIN` | 查看或切换当前群是否注入/检索跨群与全局记忆；个人印象、好友档案和群内记忆保留 |
 | `/role forget` | `BOT_ADMIN` | 清空当前群记忆、聊天上下文并轮换 AI 会话 |
 | `/role persona [文件名]` | `BOT_ADMIN` | 查看或切换角色设定文件 |
 | `/role persona reset <文件名>` | `BOT_ADMIN` | 用内置版本覆盖指定角色设定文件 |
+| `/role persona group [status\|set <文件名>\|reset]` | `BOT_ADMIN` | 查看、设置或清除当前群 persona 覆盖；文件必须是数据目录单层 `.json` |
 | `/reminder list [页码]` | `EVERYONE` | 查看自己在当前群的待触发提醒 |
 | `/reminder show <ID>` | `EVERYONE` | 查看自己的某条提醒详情 |
 | `/reminder edit <ID> <时间> <内容>` | `EVERYONE` | 修改自己的提醒时间和内容 |

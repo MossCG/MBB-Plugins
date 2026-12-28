@@ -486,7 +486,7 @@ public class RoleplayReminderService {
         String relationship = safe(relation).trim().isEmpty() ? "朋友" : safe(relation).trim();
         try {
             JSONArray messages = new JSONArray();
-            messages.add(message("system",persona.description()+"\n\n"
+            messages.add(message("system",service.persona(groupID).description()+"\n\n"
                     +(("self".equals(target))
                     ? "角色刚刚决定给自己设置一个提醒。请用角色平时的自然聊天语气生成确认，"
                     +"明确这是提醒角色自己，不是提醒用户；结合原始上下文说明角色到点要做什么。"
@@ -540,7 +540,7 @@ public class RoleplayReminderService {
         String relationship = safe(relation).trim().isEmpty() ? "朋友" : safe(relation).trim();
         try {
             JSONArray messages = new JSONArray();
-            messages.add(message("system",persona.description()+"\n\n"
+            messages.add(message("system",service.persona(groupID).description()+"\n\n"
                     +(("self".equals(target))
                     ? "现在是角色自己的定时任务触发时间。请结合任务内容和角色设定，主动发一句自然聊天内容，"
                     +"明确这是角色自己该做的事，不是提醒用户；结合原始上下文提醒自己继续、结束或开始某件事。"

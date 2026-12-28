@@ -12,20 +12,28 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 角色台词语料检索
  */
 public class RoleplaySpeechCorpusService {
     private final Plugin plugin;
+    private final RoleplayService service;
     private volatile RoleplayConfig config;
-    private volatile List<SpeechCorpusEntry> entries = new ArrayList<>();
-    private volatile String corpusPath = "";
+    private volatile Map<String,Corpus> corpora = new ConcurrentHashMap<>();
 
-    public RoleplaySpeechCorpusService(Plugin plugin,RoleplayConfig config) {
+    private static class Corpus {
+        List<SpeechCorpusEntry> entries = new ArrayList<>();
+        String path = "";
+    }
+
+    public RoleplaySpeechCorpusService(Plugin plugin,RoleplayConfig config,RoleplayService service) {
         this.plugin = plugin;
         this.config = config;
+        this.service = service;
     }
 
     public void init() {
@@ -34,15 +42,19 @@ public class RoleplaySpeechCorpusService {
 
     public void reload(RoleplayConfig config) {
         this.config = config;
-        load();
+        corpora = new ConcurrentHashMap<>();
     }
 
     public int count() {
-        return entries.size();
+        return count(0L);
+    }
+
+    public int count(long groupID) {
+        return corpus(groupID).entries.size();
     }
 
     public String getCorpusPath() {
-        return corpusPath;
+        return corpus(0L).path;
     }
 
     public String promptText(String query,String context) {
@@ -55,7 +67,12 @@ public class RoleplaySpeechCorpusService {
      * 硬过滤会把可用台词砍掉大半，加成只影响同类候选之间的排序。
      */
     public String promptText(String query,String context,String emotionHint,String sceneHint) {
-        List<SpeechCorpusEntry> selected = retrieve(query,context,emotionHint,sceneHint,
+        return promptText(0L,query,context,emotionHint,sceneHint);
+    }
+
+    public String promptText(long groupID,String query,String context,
+                             String emotionHint,String sceneHint) {
+        List<SpeechCorpusEntry> selected = retrieve(groupID,query,context,emotionHint,sceneHint,
                 config.speechRetrievalCount,config.speechRetrievalMaxChars);
         if (selected.isEmpty()) return "";
         StringBuilder builder = new StringBuilder(
@@ -80,8 +97,12 @@ public class RoleplaySpeechCorpusService {
     }
 
     public JSONArray search(String query,int limit) {
+        return search(0L,query,limit);
+    }
+
+    public JSONArray search(long groupID,String query,int limit) {
         JSONArray result = new JSONArray();
-        List<SpeechCorpusEntry> selected = retrieve(query,"","","",limit,Integer.MAX_VALUE);
+        List<SpeechCorpusEntry> selected = retrieve(groupID,query,"","","",limit,Integer.MAX_VALUE);
         for (SpeechCorpusEntry entry : selected) {
             JSONObject item = new JSONObject(true);
             item.put("id",entry.id);
@@ -96,13 +117,18 @@ public class RoleplaySpeechCorpusService {
     }
 
     public JSONObject stats() {
+        return stats(0L);
+    }
+
+    public JSONObject stats(long groupID) {
+        Corpus corpus = corpus(groupID);
         JSONObject result = new JSONObject(true);
         result.put("enabled",config.speechCorpusEnable);
-        result.put("count",entries.size());
-        result.put("path",corpusPath);
+        result.put("count",corpus.entries.size());
+        result.put("path",corpus.path);
         int qqCount = 0;
         Set<String> tags = new LinkedHashSet<>();
-        for (SpeechCorpusEntry entry : entries) {
+        for (SpeechCorpusEntry entry : corpus.entries) {
             tags.addAll(entry.tags);
             if (entry.isQqRegister()) qqCount++;
         }
@@ -112,19 +138,25 @@ public class RoleplaySpeechCorpusService {
     }
 
     public boolean tooSimilar(String reply) {
-        if (!config.speechCorpusEnable || entries.isEmpty()) return false;
+        return tooSimilar(0L,reply);
+    }
+
+    public boolean tooSimilar(long groupID,String reply) {
+        Corpus corpus = corpus(groupID);
+        if (!config.speechCorpusEnable || corpus.entries.isEmpty()) return false;
         String normalized = SpeechCorpusEntry.normalize(reply);
         if (normalized.length() < config.speechSimilarityMinChars) return false;
         Set<String> bigrams = SpeechCorpusEntry.bigrams(normalized);
-        for (SpeechCorpusEntry entry : entries) {
+        for (SpeechCorpusEntry entry : corpus.entries) {
             if (dice(bigrams,entry.bigrams) >= config.speechSimilarityThreshold) return true;
         }
         return false;
     }
 
-    private List<SpeechCorpusEntry> retrieve(String query,String context,String emotionHint,
+    private List<SpeechCorpusEntry> retrieve(long groupID,String query,String context,String emotionHint,
                                              String sceneHint,int limit,int maxChars) {
-        if (!config.speechCorpusEnable || entries.isEmpty() || limit <= 0) return new ArrayList<>();
+        Corpus corpus = corpus(groupID);
+        if (!config.speechCorpusEnable || corpus.entries.isEmpty() || limit <= 0) return new ArrayList<>();
         String queryText = SpeechCorpusEntry.normalize(query);
         String contextText = SpeechCorpusEntry.normalize(context);
         Set<String> queryBigrams = SpeechCorpusEntry.bigrams(queryText);
@@ -135,7 +167,7 @@ public class RoleplaySpeechCorpusService {
                 && emotions.isEmpty() && scene.isEmpty()) return new ArrayList<>();
 
         List<ScoredEntry> scored = new ArrayList<>();
-        for (SpeechCorpusEntry entry : entries) {
+        for (SpeechCorpusEntry entry : corpus.entries) {
             //超过允许等级的剧透台词直接不参与检索
             if (entry.spoiler > config.speechSpoilerLevel) continue;
             double score = dice(queryBigrams,entry.bigrams);
@@ -202,28 +234,41 @@ public class RoleplaySpeechCorpusService {
         return result;
     }
 
-    private void load() {
-        entries = new ArrayList<>();
-        corpusPath = "";
-        if (!config.speechCorpusEnable) return;
-        String key = personaKey(config.personaFile);
+    private Corpus corpus(long groupID) {
+        if (!config.speechCorpusEnable) return new Corpus();
+        String key = personaKey(service == null ? config.personaFile : service.personaFile(groupID));
+        Corpus existing = corpora.get(key);
+        if (existing != null) return existing;
+        synchronized (corpora) {
+            existing = corpora.get(key);
+            if (existing == null) {
+                existing = loadCorpus(key);
+                corpora.put(key,existing);
+            }
+            return existing;
+        }
+    }
+
+    private Corpus loadCorpus(String key) {
+        Corpus corpus = new Corpus();
         File qqFile = new File(plugin.getDataFolder(),
                 config.speechCorpusDirectory+"/speech-corpus-"+key+"-qq.jsonl");
         File storyFile = new File(plugin.getDataFolder(),
                 config.speechCorpusDirectory+"/speech-corpus-"+key+".jsonl");
-        loadFile(qqFile,"qq");
-        loadFile(storyFile,"story");
-        if (entries.isEmpty()) {
+        loadFile(qqFile,"qq",corpus);
+        loadFile(storyFile,"story",corpus);
+        if (corpus.entries.isEmpty()) {
             plugin.getLogger().sendInfo("[语料] 未找到 "+key+" 的可用台词语料，跳过台词检索");
         } else {
-            plugin.getLogger().sendInfo("[语料] 已加载 "+entries.size()+" 条台词："+corpusPath);
+            plugin.getLogger().sendInfo("[语料] 已加载 "+corpus.entries.size()+" 条台词："+corpus.path);
         }
+        return corpus;
     }
 
-    private void loadFile(File file,String defaultRegister) {
+    private void loadFile(File file,String defaultRegister,Corpus corpus) {
         if (file == null || !file.exists()) return;
-        if (!corpusPath.isEmpty()) corpusPath += ",";
-        corpusPath += file.getAbsolutePath();
+        if (!corpus.path.isEmpty()) corpus.path += ",";
+        corpus.path += file.getAbsolutePath();
         try {
             List<String> lines = Files.readAllLines(file.toPath(),StandardCharsets.UTF_8);
             int lineNumber = 0;
@@ -263,15 +308,15 @@ public class RoleplaySpeechCorpusService {
                 if (entry.emotion.isEmpty()) entry.emotion = "neutral";
                 if (entry.scene.isEmpty()) entry.scene = "group_chat";
                 entry.buildIndex();
-                entries.add(entry);
+                corpus.entries.add(entry);
             }
         } catch (Exception e) {
             plugin.getLogger().sendWarn("[语料] 读取 "+file.getName()+" 失败："+e.getMessage());
         }
     }
 
-    private String personaKey(String personaFile) {
-        String value = safe(personaFile).trim().toLowerCase();
+    static String personaKey(String personaFile) {
+        String value = personaFile == null ? "" : personaFile.trim().toLowerCase();
         if (value.startsWith("persona-")) value = value.substring("persona-".length());
         if (value.endsWith(".json")) value = value.substring(0,value.length() - ".json".length());
         return value.isEmpty() ? "default" : value;

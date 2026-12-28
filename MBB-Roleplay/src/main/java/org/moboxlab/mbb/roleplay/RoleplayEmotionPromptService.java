@@ -74,15 +74,30 @@ public class RoleplayEmotionPromptService {
     }
 
     int baselineValence() {
-        return service.clamp(service.persona() == null ? 65 : service.persona().emotionBaselineValence,0,100);
+        return baselineValence(0L);
+    }
+
+    int baselineValence(long groupID) {
+        RoleplayPersona persona = service.roleplayService().persona(groupID);
+        return service.clamp(persona == null ? 65 : persona.emotionBaselineValence,0,100);
     }
 
     int baselineEnergy() {
-        return service.clamp(service.persona() == null ? 65 : service.persona().emotionBaselineEnergy,0,100);
+        return baselineEnergy(0L);
+    }
+
+    int baselineEnergy(long groupID) {
+        RoleplayPersona persona = service.roleplayService().persona(groupID);
+        return service.clamp(persona == null ? 65 : persona.emotionBaselineEnergy,0,100);
     }
 
     int baselinePatience() {
-        return service.clamp(service.persona() == null ? 65 : service.persona().emotionBaselinePatience,0,100);
+        return baselinePatience(0L);
+    }
+
+    int baselinePatience(long groupID) {
+        RoleplayPersona persona = service.roleplayService().persona(groupID);
+        return service.clamp(persona == null ? 65 : persona.emotionBaselinePatience,0,100);
     }
 
     String moodLabel(RoleplayEmotionService.MoodState mood) {

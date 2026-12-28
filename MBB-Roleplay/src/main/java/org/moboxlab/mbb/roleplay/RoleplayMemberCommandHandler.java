@@ -141,6 +141,7 @@ public class RoleplayMemberCommandHandler {
                     +"\n/role memory [页码|merge|backup|backups|restore <文件名>]"
                     +"\n/role memory timeline [页码]"
                     +"\n/role memory conflicts [条数]"
+                    +"\n/role memory global-inject [status|on|off]"
                     +"\n/role member [QQ|@群友]"
                     +"\n/role member friendclear <QQ|@群友>"
                     +"\n/role gmemory [页码|backup|merge|group ...]"
@@ -152,7 +153,9 @@ public class RoleplayMemberCommandHandler {
             sender.sendMessage("角色与机器人："
                     +"\n/role persona [文件名]"
                     +"\n/role persona reset <文件名>"
+                    +"\n/role persona group [status|set <文件名>|reset]"
                     +"\n/role model [status|set <profile>|reset]  按本群切换全部文本推理与上下文链路"
+                    +"\n/role bot group-max status|set <1-10>|reset"
                     +"\n/role bot [status|chance|max|qq|name] ..."
                     +"\n/role bot qq 的 QQ 参数可以用群聊艾特代替。");
             return;

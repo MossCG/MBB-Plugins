@@ -162,6 +162,21 @@ profile 隔离。切回原 profile 会恢复它的压缩状态和会话命名空
 去舞台化清洗、链接过滤、句号规范和最终分句仍作为安全与投递兜底保留。`/role review [now]`
 每日复盘、私聊和其他调用点不受此开关影响。
 
+## 按群记忆、persona 与互聊上限
+
+- `/role memory global-inject status|on|off` 控制当前群是否注入/检索跨群与全局记忆。关闭后不注入
+  `memory.short/self/long/global`，`memory_search` 只返回当前群、个人印象和好友档案；群记忆写入与后台
+  全局永久记忆合并继续运行，私聊和其他群不受影响。
+- `/role persona group status|set <文件名>|reset` 为当前群设置独立 persona。文件必须是数据目录单层 `.json`
+  且 `name` 非空；运行时失效会限频告警并回退全局 persona。群 persona 决定路由、称呼、稳定提示词与指纹、
+  回复复核/清洗、情绪、记忆/复盘、随机刻、提醒、生图与语料选择；私聊、好友、Qzone、全局后台和 eval
+  继续使用全局 persona。记忆和上下文仍沿用全局角色命名空间，切换不会清空历史。
+- `/role bot group-max status|set <1-10>|reset` 覆盖当前群机器人互聊连续上限；全局 `/role bot max`
+  保持原行为，群表值 0 表示继承。
+
+三项群设置均自动补列到 `plugin_mbb_roleplay_group`，不需要修改 `configVersion`，并纳入记忆备份
+`version=11`；恢复旧备份时缺少的新字段不会清空当前群设置。
+
 ## 提示词装配
 
 系统提示词分两段拼装：可缓存前缀块按稳定性从高到低排在前面，动态块排在后面，这样服务端的前缀缓存才能尽量命中。

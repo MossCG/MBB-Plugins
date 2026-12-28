@@ -230,6 +230,19 @@ promptTotalChars: 120000
 reload 会立即改变后续请求的前缀版本。动态资料、persona、工具能力索引、本轮指令、关系情绪、当前消息和
 输出格式仍由 `RoleplayPromptAssembler` 装配，不写入该 JSON。
 
+**按群 persona**：`RoleplayGroupPersonaService` 读取群表 `personaFile`，无覆盖时返回全局 persona；
+有覆盖时按文件元数据缓存解析结果，文件变化才重读，运行时删除/损坏回退全局并限频告警。稳定提示词、
+缓存指纹、路由、称呼、回复/复核/清洗、情绪、记忆/复盘、随机刻、提醒、生图和语料均按 `groupID`
+解析有效 persona；私聊、好友、Qzone、全局后台和 eval 保持全局 persona。记忆/会话表仍使用全局
+`getRoleName()` 作为数据命名空间，群 persona 只改变当前角色设定与语料，不清空也不迁移历史。
+`stablePromptVersion(groupID)` 对按群 persona 组装的稳定前缀计算，切换 persona 后指纹自然变化。
+
+**按群记忆可见性与互聊上限**：`globalMemoryInjectEnabled=0` 时，装配器跳过
+`memory.short/self/long/global`，但保留个人印象、好友档案、当前群上下文、工具记忆、表达、语料和知识库；
+统一大脑只返回 `scope=group && scopeID=当前群`，`memory_search` 不再返回共享短期/长期、self 和永久记忆。
+读路径隔离不会停止写记忆或永久记忆后台合并。`maxConsecutiveOtherRoleMessages` 群列 0 表示继承全局，
+1-10 表示覆盖；`RoleplayMessagePreprocessor` 将当前群有效上限传入静态决策器，私聊保持全局值。
+
 角色自己的 persona、主回复和私聊规则默认使用第一人称“我”；爱丽丝的 `speechStyle` 明确保留第三人称自称。追加式历史只保存 user / assistant / tool；
 即使旧表里存在 system 记录，也会在装配请求时被过滤。当前稳定前缀每轮重新注入，因此 persona
 或提示词修改后，旧群聊和旧私聊在下一轮立即使用新版本，不需要清空会话。
